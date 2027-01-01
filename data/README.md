@@ -49,7 +49,8 @@ outputs are under `results/processing/`, also ignored by Git. Use only data and
 endpoints that you are authorised to access. Never publish author names or
 article-level output unless its disclosure is explicitly permitted.
 
-Aggregated replication datasets can be added here after disclosure review.
-They are not included in this update.
+The annual trend aggregate should be placed in `data/trends/` after disclosure review. Other aggregated replication datasets can also be added after disclosure review.
 
 For SDG validation and classifier comparison, see [validation input schemas](validation/README.md). De-identified validation labels may be shared only if permitted; otherwise use the local private input directory.
+
+For annual SDG trends, see [trend inputs](trends/README.md); for affiliation-country analysis, see [country inputs](country/README.md).

@@ -12,6 +12,10 @@ This repository contains processing and analysis code for a study of 233,061 APA
 | `code/processing/1.2_gender.R` | Author gender inference and article-level indicators |
 | `code/processing/1.3_journals.R` | APA journal subject-category mapping |
 | `code/processing/1.4_citations.R` | Citation retrieval from OpenCitations |
+| `code/analysis/` | Statistical analyses and figure-generation scripts (pending upload) |
+| `data/` | Aggregated replication datasets (pending upload) |
+| `results/figures/` | Study figures (pending upload) |
+| `results/tables/` | Study tables (pending upload) |
 
 ## Data and results
 

@@ -11,3 +11,7 @@ data/author_names.csv
 data/genderize.csv
 data/genderapi.csv
 results/processing/
+# Local article-level input files for trend/study-country analysis
+data/article_SDG.pkl
+data/Study_ctr.csv
+data/Study_ctr.pkl

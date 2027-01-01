@@ -13,10 +13,10 @@ This repository contains processing and analysis code for a study of 233,061 APA
 | `code/processing/1.2_gender.R` | Author gender inference and article-level indicators |
 | `code/processing/1.3_journals.R` | APA journal subject-category mapping |
 | `code/processing/1.4_citations.R` | Citation retrieval from OpenCitations |
-| `code/processing/1.5_country.py` | Private affiliation-country metadata extraction and aggregate country/year/SDG preparation |
+| `code/processing/1.5_country.py` | Study-country and SDG trend aggregation from the two local source files |
 | `code/analysis/1.1_sdg_detection_quality_check.ipynb` | Human/automated SDG validation, weighted agreement, reliability, and classifier trend comparison |
-| `code/analysis/1.2_sdg_trends_country.ipynb` | Annual SDG trends and author-affiliation country analysis |
-| `code/analysis/1.2_sdg_trends_country.py` | Reusable analysis and local aggregate preparation |
+| `code/analysis/1.2_sdg_trends_country.ipynb` | Annual SDG trends and study-country analysis |
+| `code/analysis/1.2_sdg_trends_country.py` | Command-line entry point for the two-file analysis |
 | `data/` | Aggregated replication datasets and documented [validation input schemas](data/validation/README.md) (data pending upload) |
 | `results/figures/` | Study figures (pending upload) |
 | `results/tables/` | Study tables (pending upload) |
@@ -159,12 +159,18 @@ against the original data or live APIs in this update.
 
 Open [`code/analysis/1.1_sdg_detection_quality_check.ipynb`](code/analysis/1.1_sdg_detection_quality_check.ipynb) in Jupyter. Install `pandas`, `numpy`, `matplotlib`, and `seaborn` in your Python environment. The notebook requires the de-identified `data/validation/validation_labels.csv` and aggregate `data/validation/corpus_year_counts.csv`; optionally provide aggregate `yearly_method_counts.csv` for full-corpus trend analyses. The notebook includes private-input preparation helpers and writes aggregate tables and figures under `results/tables/sdg_validation/` and `results/figures/sdg_validation/`. See [the input documentation](data/validation/README.md) for exact schemas and confidentiality requirements. The workflow was exercised with synthetic data; original results still require the actual labels and year counts.
 
-## SDG trends and country analysis
+## SDG trends and study-country analysis
 
-Run `python code/analysis/1.2_sdg_trends_country.py` or open the associated notebook. Install `pandas` and `numpy` (also `pycountry` for confidential input preparation). The required [annual trend aggregate](data/trends/README.md) contains only year/goal totals from the three-LLM ensemble and is pending reviewed upload. Country analysis requires the two reviewed aggregate CSVs described in [country input documentation](data/country/README.md). Private preparation mode writes to the ignored `data/private/trend_aggregates/` directory. Once the annual aggregate is uploaded, no raw metadata are needed for the public annual analysis. The country results are pending upload.
+Install pandas, numpy and pycountry. Place the two author-authorized local
+inputs directly in data/ (the repository ignores their filenames):
 
-Country data preparation is available separately as `python code/processing/1.5_country.py`. It accepts either the three-LLM ensemble output or an existing exploded SDG table with explicit classification status, and produces the private three-column article-country metadata and reviewed-aggregate candidates under `data/private/trend_aggregates/`. See [country input documentation](data/country/README.md) for commands, schemas and confidentiality notes.
+- data/article_SDG.pkl (a trusted pandas DataFrame pickle)
+- data/Study_ctr.csv (or data/Study_ctr.pkl, a trusted pickle)
 
-### Two-file country workflow
-
-Researchers with the original trusted `article_SDG.pkl` and `Study_ctr.csv` (or trusted pickle) can run `python code/processing/1.5_country.py --articles-pkl data/private/article_SDG.pkl --study-countries data/private/Study_ctr.csv`. The command produces annual and study-country aggregates and result tables directly in the private directory; optional `author_countries` in the same article pickle generates separate affiliation-country outputs. No aggregate CSVs need to be prepared manually. See [the two-file documentation](data/country/README.md) for missing-classification rules.
+Run `python code/processing/1.5_country.py` (equivalently, open the trend
+analysis notebook or run `python code/analysis/1.2_sdg_trends_country.py`).
+The workflow generates only aggregated CSVs in results/tables/sdg_trends/
+and results/tables/study_country/. No intermediate files or aggregate inputs
+are needed under data/. Study locations are not author affiliation countries.
+See [data documentation](data/README.md) for exact schema, classification
+coverage, and data-sharing notes.

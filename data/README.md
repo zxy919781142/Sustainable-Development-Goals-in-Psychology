@@ -49,10 +49,42 @@ outputs are under `results/processing/`, also ignored by Git. Use only data and
 endpoints that you are authorised to access. Never publish author names or
 article-level output unless its disclosure is explicitly permitted.
 
-The annual trend aggregate should be placed in `data/trends/` after disclosure review. Other aggregated replication datasets can also be added after disclosure review.
+For SDG validation and classifier comparison, see [validation input schemas](validation/README.md).
 
-For SDG validation and classifier comparison, see [validation input schemas](validation/README.md). De-identified validation labels may be shared only if permitted; otherwise use the local private input directory.
+## Two input files for trend and study-country analysis
 
-For annual SDG trends, see [trend inputs](trends/README.md); for affiliation-country analysis, see [country inputs](country/README.md).
+Place the following files directly in this data directory:
 
-For local country metadata extraction and aggregate preparation, use `code/processing/1.5_country.py`. The resulting article-level `article_countries.csv` is restricted to the ignored private directory; only reviewed aggregate tables may be shared.
+| File | Required columns |
+| --- | --- |
+| article_SDG.pkl | id, year (or year_clean), SDG, SDG_paper |
+| Study_ctr.csv (or Study_ctr.pkl) | id, study_country |
+
+The article pickle must contain one record per publication, including papers
+without an SDG or a study location. DOI and other metadata are ignored.
+Study_country can contain multiple semicolon-separated locations; repeated
+publication-location pairs and normalized aliases are deduplicated.
+Study countries have equal fractional weights within each publication.
+They do not represent author affiliations; author_countries is not required.
+Only load pickle files you created or otherwise trust.
+
+Install pandas, numpy and pycountry, then run from the repository root:
+
+```sh
+python code/processing/1.5_country.py
+```
+
+The two named inputs are ignored by Git because they contain non-public
+publication-level IDs. No additional directory or intermediate data file is
+created by this workflow. Aggregate output tables appear directly in
+results/tables/sdg_trends/ and results/tables/study_country/. Review the
+aggregates before public sharing, especially sparse cells.
+
+If SDG_paper contains only binary zeros and ones, and the original workflow
+converted unclassified publications to zero, classification coverage cannot
+be recovered. Include status or classified within the same article pickle,
+or use an explicitly missing SDG_paper flag for unclassified publications.
+Otherwise the analysis leaves classified counts and rates blank, while
+reporting total and SDG-positive counts. Use --confirm-zero-is-classified
+only when every zero is a confirmed successful negative. No third file is
+required.

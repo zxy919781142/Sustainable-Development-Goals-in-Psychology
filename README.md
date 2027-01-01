@@ -6,6 +6,7 @@ This repository contains processing and analysis code for a study of 233,061 APA
 
 | Path | Purpose |
 | --- | --- |
+| `code/processing/1.1_sdgs.R` | Independent SDG detection with the text2sdg package (comparison and validation) |
 | `code/processing/1.1_sdg_detection_llm.ipynb` | Notebook for configuring and running the three-model LLM workflow |
 | `code/processing/1.1_sdg_detection_llm.py` | Reusable Python implementation (classification, checkpoints, and ensemble) |
 | `code/processing/sdg_prompt_v4.txt` | Original SDG classification prompt |
@@ -39,8 +40,7 @@ are pending upload.
 
 ## SDG detection with open-weight LLMs
 
-The LLM ensemble is the primary SDG detection method. The former standalone
-text2sdg processing script has been retired.
+The LLM ensemble is the primary SDG detection method. The text2sdg package is retained as a separate comparator for the validation analysis.
 
 Python 3.10+ and an OpenAI-compatible inference service are required.
 No third-party Python packages are needed for the command-line script.
@@ -88,12 +88,30 @@ explicitly marked. Running the same command again resumes successful batches and
 retries failed papers; use a different output directory if input or model settings
 change. Do not run multiple processes targeting the same output directory.
 
+## SDG detection with text2sdg
+
+The standalone R script runs the package classifier separately from the LLM
+ensemble for comparison and validation. Install R (4.2+) and `text2sdg`,
+`readr` and `dplyr` locally. Use the same package version and input sample
+as in the original analysis when reproducing the results.
+
+```sh
+Rscript code/processing/1.1_sdgs.R data/articles_meta.csv results/processing/sdgs.csv 1000 2
+```
+
+Supply the validation sample CSV instead of the full metadata file if reproducing
+the comparison on that sample. The final arguments set batch size and the number
+of workers. The script uses title and abstract only, processes all eligible
+records, and writes SDG hits and a separate coverage file. Missing text is
+distinguished from a successful classification without an SDG. Outputs are local,
+article-level data and must not be published without authorisation.
+
 ## Additional processing scripts
 
 Install R (4.2+) and the required packages locally before running:
 
 ```r
-install.packages(c("readr", "stringr", "rvest", "xml2", "httr2", "dplyr"))
+install.packages(c("readr", "stringr", "rvest", "xml2", "httr2", "dplyr", "text2sdg"))
 ```
 
 Run from the repository root with authorised inputs:

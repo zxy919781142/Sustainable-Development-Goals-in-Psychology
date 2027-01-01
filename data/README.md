@@ -28,7 +28,7 @@ This is a description of the structure only, not a dataset.
 | `keywords` | Publication keywords, when available |
 | `journal` | Journal title |
 
-The SDG detection code uses only `id`, `title` and `abstract` from this table;
+Both the text2sdg and LLM SDG detection workflows use only `id`, `title` and `abstract` from this table;
 the other fields support downstream processing and analysis. Missing titles or
 abstracts are marked as missing input rather than negative SDG classifications.
 

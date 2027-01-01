@@ -6,41 +6,29 @@ This repository contains processing and analysis code for a study of 233,061 APA
 
 | Path | Purpose |
 | --- | --- |
-| `code/1.1_sdgs.R` | SDG detection using the text2sdg package |
-| `code/1.1b_sdg_detection_llm.ipynb` | Notebook for configuring and running the three-model LLM workflow |
-| `code/1.1b_sdg_detection_llm.py` | Reusable Python implementation (classification, checkpoints, and ensemble) |
-| `code/sdg_prompt_v4.txt` | Original SDG classification prompt |
-| `code/1.2_gender.R` | Author gender inference and article-level indicators |
-| `code/1.3_journals.R` | APA journal subject-category mapping |
-| `code/1.4_citations.R` | Citation retrieval from OpenCitations |
+| `code/processing/sdg_detection_llm.ipynb` | Notebook for configuring and running the three-model LLM workflow |
+| `code/processing/sdg_detection_llm.py` | Reusable Python implementation (classification, checkpoints, and ensemble) |
+| `code/processing/sdg_prompt_v4.txt` | Original SDG classification prompt |
+| `code/processing/1.2_gender.R` | Author gender inference and article-level indicators |
+| `code/processing/1.3_journals.R` | APA journal subject-category mapping |
+| `code/processing/1.4_citations.R` | Citation retrieval from OpenCitations |
 | `tests/test_sdg_detection.py` | Offline tests for the LLM detection workflow |
 
 ## Data and results
 
 The input publication metadata are not bundled in this repository. Supply a CSV
 with unique, nonempty `id` values and `title` and `abstract` columns.
-The default input location in the notebook and R script is
+The default input location in the LLM notebook is
 `data/articles_meta.csv`; a custom path can be supplied. Records without a
 title or abstract are tracked as missing text, not as SDG-negative.
 Do not commit restricted publication-level metadata, private credentials, or
 model checkpoints containing article text or evidence excerpts. Aggregated
 replication results are not included in this update.
 
-## SDG detection with text2sdg
-
-R 4.2+ with the packages `readr`, `dplyr` and `text2sdg` installed.
-From the repository root:
-
-```sh
-Rscript code/1.1_sdgs.R data/articles_meta.csv results/sdgs.csv 1000 2
-```
-
-The last two arguments are batch size and number of workers. The code processes
-all eligible articles rather than a fixed sample. It exports package hits
-(including the paper ID) and a separate coverage file `sdgs_coverage.csv`.
-Record the installed package version when reproducing an analysis.
-
 ## SDG detection with open-weight LLMs
+
+The LLM ensemble is the primary SDG detection method. The former standalone
+text2sdg processing script has been retired.
 
 Python 3.10+ and an OpenAI-compatible inference service are required.
 No third-party Python packages are needed for the command-line script.
@@ -68,8 +56,8 @@ Qwen-specific non-thinking and JSON-output options are enabled by default;
 Start with a small smoke test, then process the full corpus:
 
 ```sh
-python code/1.1b_sdg_detection_llm.py --input data/articles_meta.csv --output results/sdg_smoke --limit 10 --workers 2
-python code/1.1b_sdg_detection_llm.py --input data/articles_meta.csv --output results/sdg_llm --batch-size 1000 --workers 20
+python code/processing/sdg_detection_llm.py --input data/articles_meta.csv --output results/sdg_smoke --limit 10 --workers 2
+python code/processing/sdg_detection_llm.py --input data/articles_meta.csv --output results/sdg_llm --batch-size 1000 --workers 20
 ```
 
 The original prompt is retained verbatim. Each model receives the title and
@@ -96,5 +84,5 @@ python -m unittest discover -s tests -v
 
 These tests verify parsing, mocked inference requests, failure handling,
 batch coverage, resumption and voting; they do not require model weights or
-the original publication data. The other R analysis scripts are retained from
-the existing repository and have not been revised or validated in this update.
+the original publication data. The other R processing scripts have been moved without modification and have
+not been executed or validated in this update.

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-path = Path(__file__).resolve().parents[1] / "code" / "1.1b_sdg_detection_llm.py"
+path = Path(__file__).resolve().parents[1] / "code" / "processing" / "sdg_detection_llm.py"
 spec = importlib.util.spec_from_file_location("sdg_llm", path)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)

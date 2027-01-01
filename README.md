@@ -13,8 +13,8 @@ This repository contains processing and analysis code for a study of 233,061 APA
 | `code/processing/1.2_gender.R` | Author gender inference and article-level indicators |
 | `code/processing/1.3_journals.R` | APA journal subject-category mapping |
 | `code/processing/1.4_citations.R` | Citation retrieval from OpenCitations |
-| `code/analysis/` | Statistical analyses and figure-generation scripts (pending upload) |
-| `data/` | Aggregated replication datasets (pending upload) |
+| `code/analysis/1.1_sdg_detection_quality_check.ipynb` | Human/automated SDG validation, weighted agreement, reliability, and classifier trend comparison |
+| `data/` | Aggregated replication datasets and documented [validation input schemas](data/validation/README.md) (data pending upload) |
 | `results/figures/` | Study figures (pending upload) |
 | `results/tables/` | Study tables (pending upload) |
 
@@ -151,3 +151,7 @@ Private input files, article-level processing outputs and model checkpoints are
 excluded from Git tracking. Only upload reviewed, shareable aggregated results.
 The revised R scripts have been statically reviewed but have not been executed
 against the original data or live APIs in this update.
+
+## SDG detection quality check
+
+Open [`code/analysis/1.1_sdg_detection_quality_check.ipynb`](code/analysis/1.1_sdg_detection_quality_check.ipynb) in Jupyter. Install `pandas`, `numpy`, `matplotlib`, and `seaborn` in your Python environment. The notebook requires the de-identified `data/validation/validation_labels.csv` and aggregate `data/validation/corpus_year_counts.csv`; optionally provide aggregate `yearly_method_counts.csv` for full-corpus trend analyses. The notebook includes private-input preparation helpers and writes aggregate tables and figures under `results/tables/sdg_validation/` and `results/figures/sdg_validation/`. See [the input documentation](data/validation/README.md) for exact schemas and confidentiality requirements. The workflow was exercised with synthetic data; original results still require the actual labels and year counts.

@@ -51,3 +51,5 @@ article-level output unless its disclosure is explicitly permitted.
 
 Aggregated replication datasets can be added here after disclosure review.
 They are not included in this update.
+
+For SDG validation and classifier comparison, see [validation input schemas](validation/README.md). De-identified validation labels may be shared only if permitted; otherwise use the local private input directory.

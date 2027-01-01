@@ -1,80 +1,22 @@
-"""Aggregate SDG trends and author-affiliation countries without exporting article IDs.
+"""Aggregate SDG trends and author-affiliation countries.
 
-Run from repository root; public mode uses aggregate CSVs only.
-Private preparation mode consumes authorised metadata and complete LLM votes.
+Public mode reads only aggregate CSVs; private preparation delegates to processing.
 """
 from pathlib import Path
 import argparse
-from collections import Counter
-import re
+import runpy
 import numpy as np
 import pandas as pd
 
-GOALS = list(range(1, 18))
-YEARS = range(1894, 2023)
-COUNTRY_START = 1988
-MISSING = {"", "nan", "none", "null", "unknown", "not found", "na", "n/a"}
-ALIASES = {
-    "us": "USA", "u.s.": "USA", "usa": "USA", "uk": "GBR", "u.k.": "GBR",
-    "great britain": "GBR", "england": "GBR", "scotland": "GBR",
-    "wales": "GBR", "northern ireland": "GBR", "republic of korea": "KOR",
-    "south korea": "KOR", "north korea": "PRK", "russia": "RUS",
-    "turkey": "TUR", "macau": "MAC", "macedonia": "MKD", "ivory coast": "CIV",
-    "swaziland": "SWZ", "bosnia-herzegovina": "BIH", "cape verde": "CPV",
-    "palestine": "PSE", "gaza strip": "PSE", "west bank": "PSE", "kosovo": "XKX",
-    "republic of congo": "COG", "republic of the congo": "COG",
-    "democratic republic of congo": "COD", "democratic republic of the congo": "COD",
-    "us virgin islands": "VIR", "u.s. virgin islands": "VIR",
-}
-ANNUAL = ["year", "SDG", "n_publications", "n_classified", "n_any", "n_sdg"]
-COUNTRY = ["year", "country", "SDG", "n_publications", "n_classified", "n_any",
-           "n_sdg", "w_publications", "w_classified", "w_any", "w_sdg"]
-COVERAGE = ["year", "n_publications", "n_classified", "n_any",
-            "n_country", "n_classified_country", "n_any_country"]
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
-
+_processing = runpy.run_path(str(Path(__file__).resolve().parents[1] / "processing/1.5_country.py"))
+GOALS, YEARS, COUNTRY_START = (_processing[k] for k in ("GOALS", "YEARS", "COUNTRY_START"))
+ANNUAL, COUNTRY, COVERAGE = (_processing[k] for k in ("ANNUAL", "COUNTRY", "COVERAGE"))
+require, read, write, validate_annual, validate_country = (
+    _processing[k] for k in ("require", "read", "write", "validate_annual", "validate_country"))
 
 def ratio(num, den):
     return num / den.replace(0, np.nan)
 
-
-def read(path, columns, **kwargs):
-    frame = pd.read_csv(path, **kwargs)
-    require(set(columns) <= set(frame.columns), f"{path}: missing {set(columns)-set(frame.columns)}")
-    return frame[list(columns)].copy()
-
-
-def numeric(frame, cols, integers=True):
-    for c in cols:
-        x = pd.to_numeric(frame[c], errors="raise")
-        require(np.isfinite(x).all() and (x >= 0).all(), f"Invalid {c}")
-        if integers:
-            require((x % 1 == 0).all(), f"Noninteger {c}")
-            x = x.astype("int64")
-        frame[c] = x
-
-
-def check_counts(df, keys, counts):
-    require(not df.duplicated(keys + ["SDG"]).any(), "Duplicate goal rows")
-    require(df.groupby(keys)["SDG"].agg(lambda s: set(s) == set(GOALS)).all(),
-            "Each group must contain all 17 SDGs, including zeros")
-    require(df.groupby(keys)[counts[:-1]].nunique().eq(1).all().all(),
-            "Repeated denominators disagree across SDGs")
-    for high, low in zip(counts, counts[1:]):
-        require((df[high] + 1e-8 >= df[low]).all(), f"{low} exceeds {high}")
-    require((df.groupby(keys)[counts[-1]].sum() + 1e-8 >=
-             df.groupby(keys)[counts[-2]].first()).all(), "Goal assignments fewer than unique positives")
-
-
-def validate_annual(df):
-    numeric(df, ANNUAL)
-    require(set(df.year) == set(YEARS), "Annual input must cover 1894–2022")
-    check_counts(df, ["year"], ANNUAL[2:])
-    return df.sort_values(["year", "SDG"])
 
 
 def period(year):
@@ -85,10 +27,6 @@ def period(year):
     lo = 1915 + ((year - 1915) // 10) * 10
     return f"{lo}–{lo+9}"
 
-
-def write(df, folder, name):
-    folder.mkdir(parents=True, exist_ok=True)
-    df.to_csv(folder / name, index=False)
 
 
 def trend_tables(annual, out):
@@ -115,29 +53,6 @@ def trend_tables(annual, out):
     write(overall, out, "overall_sdg_counts.csv")
     return yearly
 
-
-def validate_country(c, v, annual):
-    numeric(c, ["year", "SDG", "n_publications", "n_classified", "n_any", "n_sdg"])
-    numeric(c, ["w_publications", "w_classified", "w_any", "w_sdg"], integers=False)
-    require(c.country.str.fullmatch(r"[A-Z]{3}").fillna(False).all(), "Use ISO3 country codes")
-    require(c.year.isin(YEARS).all(), "Country year outside study period")
-    check_counts(c, ["year", "country"], COUNTRY[3:7])
-    check_counts(c, ["year", "country"], COUNTRY[7:])
-    for n, w in zip(COUNTRY[3:7], COUNTRY[7:]):
-        require((c[w] <= c[n]+1e-8).all(), "Fractional count exceeds whole count")
-    numeric(v, COVERAGE)
-    require(not v.year.duplicated().any() and set(v.year) == set(YEARS), "Coverage requires one row per year")
-    a = annual.drop(columns=["SDG", "n_sdg"]).drop_duplicates("year").set_index("year")
-    v = v.set_index("year").sort_index()
-    require(v[ANNUAL[2:5]].equals(a[ANNUAL[2:5]].sort_index()), "Country coverage and annual corpus disagree")
-    for k, all_k in zip(COVERAGE[4:], COVERAGE[1:4]):
-        require((v[k] <= v[all_k]).all(), "Country coverage exceeds corpus")
-    require((v.n_country >= v.n_classified_country).all() and
-            (v.n_classified_country >= v.n_any_country).all(), "Inconsistent coverage")
-    base = c.drop_duplicates(["year", "country"])
-    frac = base.groupby("year")[COUNTRY[7:10]].sum().reindex(v.index, fill_value=0)
-    require(np.allclose(frac.to_numpy(), v[COVERAGE[4:]].to_numpy()), "Fractional totals do not conserve publications")
-    return c.sort_values(["year", "country", "SDG"]), v.reset_index()
 
 
 def country_tables(c, coverage, annual, out):
@@ -199,82 +114,6 @@ def country_tables(c, coverage, annual, out):
     write(d, out, "country_diversity_by_year.csv")
 
 
-def normalize_country(value, lookup):
-    key = value.strip().casefold()
-    if key in MISSING:
-        return None
-    if key in ALIASES:
-        return ALIASES[key]
-    return lookup.get(key)
-
-
-def country_lookup():
-    # ISO codes and names, not geographical guesses for former states.
-    import pycountry
-    lookup = {}
-    for c in pycountry.countries:
-        for field in ("alpha_2", "alpha_3", "name", "official_name", "common_name"):
-            value = getattr(c, field, None)
-            if value:
-                lookup[value.casefold()] = c.alpha_3
-    return lookup
-
-
-def private_aggregates(metadata, labels, lookup):
-    m = metadata.copy()
-    require(m.id.notna().all() and m.id.is_unique, "Metadata IDs must be unique and nonmissing")
-    numeric(m, ["year"])
-    require(m.year.isin(YEARS).all(), "Metadata year outside 1894–2022")
-    l = labels.copy()
-    require(l.id.notna().all() and l.id.isin(m.id).all(), "Unknown or missing label IDs")
-    require(l.status.isin(["ok","missing_text","incomplete","failed"]).all(), "Unknown label status")
-    require(l.groupby("id").status.nunique().eq(1).all(), "Conflicting label statuses")
-    require(l.loc[l.status != "ok", "SDG"].isna().all(), "Incomplete labels must not contain goals")
-    pos = l[l.SDG.notna()].copy()
-    numeric(pos, ["SDG"])
-    require(pos.SDG.isin(GOALS).all(), "Goal outside 1–17")
-    require(not pos.duplicated(["id","SDG"]).any(), "Duplicate publication–goal pairs")
-    require(not l[l.SDG.isna()].id.isin(pos.id).any(), "Blank and positive labels mixed for a paper")
-    m["classified"] = m.id.isin(l.loc[l.status == "ok", "id"])
-    m["any_sdg"] = m.id.isin(pos.id)
-    pos = pos[["id","SDG"]].merge(m[["id","year"]], on="id", validate="many_to_one")
-    totals = m.groupby("year").agg(n_publications=("id","size"),n_classified=("classified","sum"),n_any=("any_sdg","sum")).reindex(YEARS, fill_value=0)
-    idx = pd.MultiIndex.from_product([YEARS, GOALS], names=["year","SDG"])
-    a = pos.groupby(["year","SDG"]).size().reindex(idx,fill_value=0).rename("n_sdg").reset_index().merge(totals, on="year")
-    a = validate_annual(a[ANNUAL])
-    # Each semicolon entry represents one recorded author-country occurrence.
-    # Normalize before deduplication; unresolved names require manual review.
-    records, unknown = [], Counter()
-    for pid, raw in m[["id","author_countries"]].itertuples(index=False, name=None):
-        codes = []
-        if pd.notna(raw):
-            for entry in str(raw).split(";"):
-                code = normalize_country(entry, lookup)
-                if code:
-                    codes.append(code)
-                elif entry.strip().casefold() not in MISSING:
-                    unknown[entry.strip()] += 1
-        counts = Counter(codes)
-        records.extend((pid, code, n/len(codes)) for code,n in counts.items())
-    # Do not silently drop nonempty unrecognized countries.
-    require(not unknown, f"Unmapped country names (resolve locally before rerunning): {dict(unknown)}")
-    weights = pd.DataFrame(records, columns=["id","country","w"])
-    m["known"] = m.id.isin(weights.id)
-    m["classified_known"] = m.classified & m.known
-    m["any_known"] = m.any_sdg & m.known
-    v = m.groupby("year").agg(n_country=("known","sum"),n_classified_country=("classified_known","sum"),n_any_country=("any_known","sum")).reindex(YEARS,fill_value=0).join(totals).reset_index()[COVERAGE]
-    require(not weights.empty, "No usable author-country entries")
-    require(np.allclose(weights.groupby("id").w.sum(),1), "Fractional weights must sum to 1 per paper")
-    w = weights.merge(m[["id","year","classified","any_sdg"]], on="id", validate="many_to_one")
-    w["wc"] = w.w * w.classified
-    w["wa"] = w.w * w.any_sdg
-    base = w.groupby(["year","country"],as_index=False).agg(n_publications=("id","size"),n_classified=("classified","sum"),n_any=("any_sdg","sum"),w_publications=("w","sum"),w_classified=("wc","sum"),w_any=("wa","sum"))
-    hits = w[["id","year","country","w"]].merge(pos[["id","SDG"]],on="id",validate="many_to_many").groupby(["year","country","SDG"],as_index=False).agg(n_sdg=("id","size"),w_sdg=("w","sum"))
-    c = base.merge(pd.DataFrame({"SDG": GOALS}),how="cross").merge(hits,on=["year","country","SDG"],how="left",validate="one_to_one")
-    c[["n_sdg","w_sdg"]] = c[["n_sdg","w_sdg"]].fillna(0)
-    c, v = validate_country(c[COUNTRY], v, a)
-    return a, c, v
-
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -282,18 +121,17 @@ def main(argv=None):
     parser.add_argument("--prepare-private", action="store_true")
     parser.add_argument("--metadata", type=Path)
     parser.add_argument("--labels", type=Path)
+    parser.add_argument("--sdg-table", type=Path)
+    parser.add_argument("--classification-status", type=Path)
     args = parser.parse_args(argv)
     root = args.root
     if args.prepare_private:
-        meta = read(args.metadata or root/"data/articles_meta.csv", ["id","year","author_countries"], dtype={"id":"string"})
-        labels = read(args.labels or root/"results/sdg_llm/ensemble_labels.csv", ["id","status","SDG"], dtype={"id":"string"})
-        a,c,v = private_aggregates(meta, labels, country_lookup())
-        # Keep new aggregates local until confidentiality review.
         private = root/"data/private/trend_aggregates"
-        write(a, private, "annual_sdg_counts.csv")
-        write(c, private, "country_year_sdg_counts.csv")
-        write(v, private, "country_coverage.csv")
-        print(f"Prepared aggregates in {private}; review before public upload.")
+        _processing["prepare"](root, args.metadata, args.labels, args.sdg_table,
+                               args.classification_status)
+        a = read(private/"annual_sdg_counts.csv", ANNUAL)
+        c = read(private/"country_year_sdg_counts.csv", COUNTRY)
+        v = read(private/"country_coverage.csv", COVERAGE)
         trend_tables(a, private/"results/sdg_trends")
         country_tables(c,v,a,private/"results/country")
         return
@@ -310,6 +148,7 @@ def main(argv=None):
         country_tables(read(cp,COUNTRY), read(vp,COVERAGE), a, root/"results/tables/country")
     else:
         print("Country analysis pending:", ", ".join(str(p.relative_to(root)) for p in (cp,vp) if not p.exists()))
+
 
 
 if __name__ == "__main__":

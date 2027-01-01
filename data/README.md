@@ -54,3 +54,5 @@ The annual trend aggregate should be placed in `data/trends/` after disclosure r
 For SDG validation and classifier comparison, see [validation input schemas](validation/README.md). De-identified validation labels may be shared only if permitted; otherwise use the local private input directory.
 
 For annual SDG trends, see [trend inputs](trends/README.md); for affiliation-country analysis, see [country inputs](country/README.md).
+
+For local country metadata extraction and aggregate preparation, use `code/processing/1.5_country.py`. The resulting article-level `article_countries.csv` is restricted to the ignored private directory; only reviewed aggregate tables may be shared.

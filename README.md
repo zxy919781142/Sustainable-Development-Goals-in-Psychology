@@ -13,6 +13,7 @@ This repository contains processing and analysis code for a study of 233,061 APA
 | `code/processing/1.2_gender.R` | Author gender inference and article-level indicators |
 | `code/processing/1.3_journals.R` | APA journal subject-category mapping |
 | `code/processing/1.4_citations.R` | Citation retrieval from OpenCitations |
+| `code/processing/1.5_country.py` | Private affiliation-country metadata extraction and aggregate country/year/SDG preparation |
 | `code/analysis/1.1_sdg_detection_quality_check.ipynb` | Human/automated SDG validation, weighted agreement, reliability, and classifier trend comparison |
 | `code/analysis/1.2_sdg_trends_country.ipynb` | Annual SDG trends and author-affiliation country analysis |
 | `code/analysis/1.2_sdg_trends_country.py` | Reusable analysis and local aggregate preparation |
@@ -161,3 +162,5 @@ Open [`code/analysis/1.1_sdg_detection_quality_check.ipynb`](code/analysis/1.1_s
 ## SDG trends and country analysis
 
 Run `python code/analysis/1.2_sdg_trends_country.py` or open the associated notebook. Install `pandas` and `numpy` (also `pycountry` for confidential input preparation). The required [annual trend aggregate](data/trends/README.md) contains only year/goal totals from the three-LLM ensemble and is pending reviewed upload. Country analysis requires the two reviewed aggregate CSVs described in [country input documentation](data/country/README.md). Private preparation mode writes to the ignored `data/private/trend_aggregates/` directory. Once the annual aggregate is uploaded, no raw metadata are needed for the public annual analysis. The country results are pending upload.
+
+Country data preparation is available separately as `python code/processing/1.5_country.py`. It accepts either the three-LLM ensemble output or an existing exploded SDG table with explicit classification status, and produces the private three-column article-country metadata and reviewed-aggregate candidates under `data/private/trend_aggregates/`. See [country input documentation](data/country/README.md) for commands, schemas and confidentiality notes.

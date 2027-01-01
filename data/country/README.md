@@ -42,34 +42,74 @@ not sums of whole country counts.
 
 From the repository root, install `pandas numpy pycountry`. Keep your
 original publication metadata at `data/articles_meta.csv` (or use
-`--metadata`); the script reads only `id,year,author_countries`. Supply the
-output of the existing LLM-processing script, `results/sdg_llm/ensemble_labels.csv`
-(or use `--labels`). It has `id,status,SDG,votes` (votes are not used here).
-A blank SDG with status ok is a classified negative; failed/incomplete/missing
-text is unclassified. Missing label IDs are also unclassified.
+`--metadata`). Only the following fields are read: `id,year,author_countries`.
+`year_clean` is accepted instead of `year`. The metadata may contain other
+columns; they are ignored. IDs must identify the same publications as the SDG
+table. All publications, including those without countries or classifications,
+must be included in the metadata.
+
+### Existing LLM ensemble output
 
 ```sh
-python code/analysis/1.2_sdg_trends_country.py --prepare-private --metadata data/articles_meta.csv --labels results/sdg_llm/ensemble_labels.csv
+python code/processing/1.5_country.py --metadata data/articles_meta.csv --labels results/sdg_llm/ensemble_labels.csv
 ```
 
-This writes three aggregate inputs and aggregate result tables in the Git-ignored
-directory `data/private/trend_aggregates/`. Resolve any reported unrecognized
-country names locally, using a documented mapping. Former states cannot
+The ensemble output contains `id,status,SDG,votes` (votes are not used).
+A blank SDG with status ok indicates a successful negative classification.
+Failed/incomplete/missing-text classifications are unclassified; they are
+included in all-publication totals, not in classified totals.
+
+### Existing exploded SDG table
+
+If you already have the publication–SDG table from the earlier trend analysis,
+save it locally as `data/private/article_SDG_explode.csv`. The script reads
+`id,year_clean,SDG` (or `year`); extra fields such as year_pub, category and
+year_category_pub are ignored. Multiple goals occupy multiple rows.
+Duplicate publication–goal pairs are counted once. Blank SDG values alone do
+not reveal classification success, so supply `status` (or a Boolean
+`classified`) in the table or separately in `data/private/classification_status.csv`.
+
+```sh
+python code/processing/1.5_country.py --metadata data/articles_meta.csv --sdg-table data/private/article_SDG_explode.csv --classification-status data/private/classification_status.csv
+```
+
+The status file requires `id,status` with values ok, missing_text, incomplete,
+or failed, or `id,classified` with True/False or 1/0. Include an explicit status
+for every ID in the exploded table; a confirmed classified ID must have a
+positive goal row or one blank-SDG row. Do not mark missing inference
+results as classified. Integer-formatted IDs such as 1.0000 and 1 are harmonized.
+Year values in the two sources are checked for consistency.
+
+### Outputs
+
+All four CSVs are generated under the Git-ignored directory
+`data/private/trend_aggregates/`:
+
+- `article_countries.csv` — one row per publication: id, year, author_countries.
+  This is private and can be reused as --metadata for later analyses.
+- `annual_sdg_counts.csv` — aggregate annual trend input.
+- `country_year_sdg_counts.csv` — aggregate country/year/goal input.
+- `country_coverage.csv` — aggregate affiliation coverage input.
+
+To extract only the private metadata without any classification data:
+
+```sh
+python code/processing/1.5_country.py --metadata data/articles_meta.csv --metadata-only
+```
+
+Resolve unexpected country names locally before rerunning. Former states cannot
 automatically be assigned to a single successor country. The normalizer
 distinguishes COG/COD, VIR/USA and PRK/KOR; Kosovo uses XKX.
 
-Check that the newly generated annual counts equal the existing
-`data/trends/annual_sdg_counts.csv` before uploading the two country files.
-If they differ, investigate differences in classification coverage, metadata,
-or the ensemble version. Review aggregate cells for disclosure risk (especially
-small cells) before publishing; do not upload private files. If disclosure
-restrictions prevent sharing an exact sparse aggregate, keep it local and
-document the limitation rather than replacing suppressed counts with zero.
+Check the newly generated annual counts against
+`data/trends/annual_sdg_counts.csv` or the published manuscript. If they differ,
+investigate source data and classification coverage. Review sparse aggregates
+for disclosure risk before uploading. Only the two reviewed country aggregate
+CSVs belong in `data/country/`; the reviewed annual aggregate belongs in
+`data/trends/`. Never upload article_countries.csv or other ID-level data to
+the public repository. If disclosure restrictions prevent sharing an exact sparse
+aggregate, keep it local and document the limitation.
 
-If using the historical combined-methods DataFrame, recover publication IDs,
-successful classification status, and the final LLM_ensemble labels. Export
-one row per positive SDG, or one blank-SDG row for a confirmed classified
-negative or an unclassified paper. Do not infer success solely from an empty
-list if inference failures were also converted to empty lists. Export
-`year_clean` as `year` if needed. No separate text2sdg or individual LLM
-results, citations, gender fields, or study-country data are needed here.
+Then run `python code/analysis/1.2_sdg_trends_country.py` for public aggregate
+analysis. No separate text2sdg, individual LLM results, citations, gender fields,
+or study-country data are needed.

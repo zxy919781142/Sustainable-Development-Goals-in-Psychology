@@ -1,0 +1,4 @@
+metric,n,n_agree,weight_denominator,agreement
+Exact,994,612,994.0,0.6156941649899397
+Binary,994,633,994.0,0.6368209255533199
+Exact_excluding_shared_negatives,472,90,472.0,0.1906779661016949

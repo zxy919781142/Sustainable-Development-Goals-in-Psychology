@@ -315,6 +315,216 @@ def prepare(root, metadata_path=None, labels_path=None, sdg_table=None,
     print("Review disclosure and annual totals before uploading; never publish article_countries.csv.")
 
 
+def load_local_table(path):
+    """Read a local trusted pickle or CSV. Pickles can execute code on load."""
+    path = Path(path)
+    if path.suffix.lower() in {".pkl", ".pickle"}:
+        frame = pd.read_pickle(path)
+    elif path.suffix.lower() == ".csv":
+        frame = pd.read_csv(path, dtype={"id":"string"})
+    else:
+        raise ValueError("Expected .pkl, .pickle or .csv")
+    require(isinstance(frame, pd.DataFrame), "Input must be a pandas DataFrame")
+    if "id" not in frame.columns and frame.index.name == "id":
+        frame = frame.reset_index()
+    return frame
+
+
+def goals_from_cell(value):
+    """Handle a list of goals, a scalar goal, or a blank value."""
+    import ast
+    if isinstance(value, str):
+        value = value.strip()
+        if value.casefold() in MISSING:
+            return []
+        try:
+            value = ast.literal_eval(value)
+        except (ValueError, SyntaxError):
+            raise ValueError("SDG values must be numeric, list-like or blank") from None
+    if isinstance(value, (list, tuple, set, np.ndarray)):
+        items = list(value)
+    elif value is None or pd.isna(value):
+        items = []
+    else:
+        items = [value]
+    out = []
+    for item in items:
+        require(not isinstance(item, (bool, np.bool_)), "Boolean SDG is invalid")
+        try:
+            number = float(item)
+        except (TypeError, ValueError):
+            raise ValueError("Invalid SDG value") from None
+        require(np.isfinite(number) and number.is_integer() and int(number) in GOALS,
+                "SDG must be an integer from 1 to 17")
+        out.append(int(number))
+    return sorted(set(out))
+
+
+def article_pickle_labels(frame, confirm_zero=False):
+    """One row per publication–goal; retain explicit classification coverage."""
+    require({"id","SDG","SDG_paper"} <= set(frame.columns),
+            "Article pickle requires id, year (or year_clean), SDG, SDG_paper")
+    m = harmonize_year(frame).copy()
+    m["id"] = canonical_id(m.id)
+    require(m.id.is_unique, "Article pickle must have one row per publication")
+    goals = m.SDG.map(goals_from_cell)
+    flags = m.SDG_paper.astype("string").str.strip().str.lower().map(
+        {"true":1,"false":0,"1":1,"0":0,"1.0":1,"0.0":0})
+    invalid = m.SDG_paper.notna() & flags.isna()
+    require(not invalid.any(), "SDG_paper must be binary or missing")
+    positive = goals.map(bool)
+    require(positive.eq(flags.eq(1).fillna(False)).all(),
+            "SDG_paper and SDG labels disagree")
+    if "status" in m or "classified" in m:
+        status = interpretable_status(m).set_index("id").status.reindex(m.id).tolist()
+        coverage_known = True
+    elif flags.isna().any() or confirm_zero:
+        # Explicit missing flag marks unclassified; 0 means successful negative.
+        status = np.where(flags.isna(), "incomplete", "ok")
+        coverage_known = True
+    else:
+        # A legacy binary flag may have collapsed unclassified records to 0.
+        # Positive counts remain known; classified denominators cannot be recovered.
+        status = np.where(positive, "ok", "incomplete")
+        coverage_known = False
+    rows = []
+    for pid, assigned, st in zip(m.id, goals, status):
+        require(not assigned or st == "ok", "Unclassified paper has positive SDGs")
+        rows.extend((pid, st, goal) for goal in (assigned or [None]))
+    return m, pd.DataFrame(rows, columns=["id","status","SDG"]), coverage_known
+
+
+def study_locations(frame, articles, lookup):
+    """Normalize/deduplicate study-country names before equal country weighting."""
+    require({"id","study_country"} <= set(frame.columns),
+            "Study country input requires id,study_country")
+    f = frame[["id","study_country"]].copy()
+    f["id"] = canonical_id(f.id)
+    require(f.id.isin(articles.id).all(), "Study country input contains unknown publication IDs")
+    pairs, unknown = [], Counter()
+    for pid, raw in f.itertuples(index=False, name=None):
+        if pd.isna(raw):
+            continue
+        for item in str(raw).split(";"):
+            code = normalize_country(item, lookup)
+            if code:
+                pairs.append((pid, code))
+            elif item.strip().casefold() not in MISSING:
+                unknown[item.strip()] += 1
+    require(not unknown, f"Unmapped study-country names (review locally): {dict(unknown)}")
+    p = pd.DataFrame(pairs, columns=["id","country"]).drop_duplicates()
+    p = p.sort_values(["id","country"]).groupby("id").country.agg(";".join)
+    return articles[["id","year"]].assign(study_country=articles.id.map(p).fillna(""))
+
+
+def write_two_file_aggregates(meta, labels, coverage_known, lookup, folder, geographic_col):
+    # The shared counter treats semicolon-separated occurrences as weights.
+    # Study country lists were deduplicated beforehand, so weights are equal
+    # across distinct study locations. Affiliation occurrence weights differ.
+    work = meta.rename(columns={geographic_col:"author_countries"}) if geographic_col != "author_countries" else meta
+    a,c,v = private_aggregates(work, labels, lookup)
+    if not coverage_known:
+        # The internal classification counts are only a lower bound. Never
+        # expose them as actual coverage, and do not compute classified rates.
+        for f, cols in [(a,["n_classified"]), (c,["n_classified","w_classified"]),
+                        (v,["n_classified","n_classified_country"])]:
+            for col in cols:
+                f[col] = pd.NA
+    write(a, folder, "annual_sdg_counts.csv")
+    write(c, folder, "country_year_sdg_counts.csv")
+    write(v, folder, "country_coverage.csv")
+    # Output tables based on universally recoverable denominators.
+    y = a.drop(columns=["SDG","n_sdg"]).drop_duplicates("year").copy()
+    y["sdg_share_all_publications"] = y.n_any / y.n_publications.replace(0,np.nan)
+    y["sdg_share_classified"] = y.n_any / y.n_classified.replace(0,np.nan) if coverage_known else np.nan
+    for col,name in [("n_publications","publication_change_pct"),("n_any","sdg_change_pct")]:
+        prev=y[col].shift()
+        y[name]=100*(y[col]-prev)/prev.replace(0,np.nan)
+    write(y, folder/"results", "annual_publication_trends.csv")
+    goals=a.copy()
+    goals["share_all_publications"]=goals.n_sdg/goals.n_publications.replace(0,np.nan)
+    goals["share_sdg_publications"]=goals.n_sdg/goals.n_any.replace(0,np.nan)
+    goals["share_classified"]=goals.n_sdg/goals.n_classified.replace(0,np.nan) if coverage_known else np.nan
+    write(goals, folder/"results", "annual_sdg_trends.csv")
+    p = goals.assign(period=goals.year.map(lambda yr: "1894–1914" if yr<1915 else "2015–2022" if yr>=2015 else f"{1915+((yr-1915)//10)*10}–{1924+((yr-1915)//10)*10}"))
+    p = p.groupby(["period","SDG"],as_index=False)[["n_publications","n_classified","n_any","n_sdg"]].sum(min_count=1)
+    p["share_sdg_publications"] = p.n_sdg/p.n_any.replace(0,np.nan)
+    p["share_all_assignments"] = p.n_sdg/p.groupby("period").n_sdg.transform("sum").replace(0,np.nan)
+    write(p,folder/"results","period_sdg_trends.csv")
+    overall = goals.groupby("SDG",as_index=False)[["n_publications","n_classified","n_any","n_sdg"]].sum(min_count=1)
+    overall["share_sdg_publications"] = overall.n_sdg/overall.n_any.replace(0,np.nan)
+    overall["share_all_publications"] = overall.n_sdg/overall.n_publications.replace(0,np.nan)
+    write(overall,folder/"results","overall_sdg_counts.csv")
+    cov=v.copy()
+    cov["country_coverage"]=cov.n_country/cov.n_publications.replace(0,np.nan)
+    cov["sdg_country_coverage"]=cov.n_any_country/cov.n_any.replace(0,np.nan)
+    cov["classified_country_coverage"]=cov.n_classified_country/cov.n_classified.replace(0,np.nan) if coverage_known else np.nan
+    write(cov,folder/"results","country_coverage_by_year.csv")
+    # Preserve the affiliation analysis period; study locations use all years.
+    geo = c[c.year >= COUNTRY_START].copy() if geographic_col == "author_countries" else c.copy()
+    geo_v = v[v.year >= COUNTRY_START].copy() if geographic_col == "author_countries" else v.copy()
+    cy=geo.copy()
+    cy["share_classified"]=cy.n_sdg/cy.n_classified.replace(0,np.nan) if coverage_known else np.nan
+    cy["share_all_publications"]=cy.n_sdg/cy.n_publications.replace(0,np.nan)
+    cy["share_sdg_publications"]=cy.n_sdg/cy.n_any.replace(0,np.nan)
+    cy["fractional_share_sdg_publications"]=cy.w_sdg/cy.w_any.replace(0,np.nan)
+    write(cy,folder/"results","country_sdg_year_trends.csv")
+    base=geo.drop(columns=["SDG","n_sdg","w_sdg"]).drop_duplicates(["year","country"])
+    cols=["n_publications","n_classified","n_any","w_publications","w_classified","w_any"]
+    def summary(keys):
+        out=base.groupby(keys,as_index=False)[cols].sum(min_count=1)
+        out["sdg_share_all_publications"]=out.n_any/out.n_publications.replace(0,np.nan)
+        out["fractional_sdg_share_all_publications"]=out.w_any/out.w_publications.replace(0,np.nan)
+        out["sdg_share_classified"]=out.n_any/out.n_classified.replace(0,np.nan) if coverage_known else np.nan
+        out["fractional_sdg_share_classified"]=out.w_any/out.w_classified.replace(0,np.nan) if coverage_known else np.nan
+        return out
+    cy_base=summary(["year","country"]).merge(v[["year","n_any_country"]],on="year",validate="many_to_one")
+    cy_base["fractional_share_of_country_known_sdg"]=cy_base.w_any/cy_base.n_any_country.replace(0,np.nan)
+    write(cy_base,folder/"results","country_year_trends.csv")
+    write(summary(["country"]),folder/"results","country_overall.csv")
+    base["period"]=(np.where(base.year<2000,"1988–1999","2000–2022") if geographic_col=="author_countries"
+                    else np.where(base.year<1950,"1894–1949",np.where(base.year<2000,"1950–1999","2000–2022")))
+    write(summary(["period","country"]),folder/"results","country_period_trends.csv")
+    profile=geo.groupby(["country","SDG"],as_index=False)[COUNTRY[3:]].sum(min_count=1)
+    profile["share_sdg_publications"]=profile.n_sdg/profile.n_any.replace(0,np.nan)
+    profile["fractional_share_sdg_publications"]=profile.w_sdg/profile.w_any.replace(0,np.nan)
+    profile["share_classified"]=profile.n_sdg/profile.n_classified.replace(0,np.nan) if coverage_known else np.nan
+    profile["fractional_share_classified"]=profile.w_sdg/profile.w_classified.replace(0,np.nan) if coverage_known else np.nan
+    write(profile,folder/"results","country_sdg_profile.csv")
+    z=cy_base.dropna(subset=["fractional_share_of_country_known_sdg"])
+    diversity=(1-z.groupby("year").fractional_share_of_country_known_sdg.apply(lambda s:(s**2).sum())).rename("simpson_diversity")
+    d=geo_v[["year","n_any_country"]].merge(diversity,on="year",how="left")
+    usa=z[z.country=="USA"].set_index("year").fractional_share_of_country_known_sdg
+    d["usa_fractional_share"]=d.year.map(usa)
+    d.loc[d.n_any_country>0,"usa_fractional_share"]=d.loc[d.n_any_country>0,"usa_fractional_share"].fillna(0)
+    write(d,folder/"results","country_diversity_by_year.csv")
+    return a,c,v
+
+
+def prepare_two_files(root, articles_path, study_path, confirm_zero=False, lookup=None):
+    """Process the two local files; never publish pickle contents or IDs."""
+    articles, labels, known = article_pickle_labels(load_local_table(articles_path),confirm_zero)
+    lookup = country_lookup() if lookup is None else lookup
+    # Include ISO3 codes from aliases in lookup even for already-normalized entries.
+    lookup = {**{code.casefold():code for code in ALIASES.values()},**lookup}
+    locations=study_locations(load_local_table(study_path),articles,lookup)
+    folder=root/"data/private/study_country_aggregates"
+    write(locations, folder, "article_study_countries.csv")
+    write_two_file_aggregates(locations,labels,known,lookup,folder,"study_country")
+    if "author_countries" in articles.columns:
+        meta=article_country_metadata(articles)
+        affiliation=root/"data/private/trend_aggregates"
+        write(meta,affiliation,"article_countries.csv")
+        write_two_file_aggregates(meta,labels,known,lookup,affiliation,"author_countries")
+        print("Optional affiliation-country outputs:",affiliation)
+    else:
+        print("No author_countries column: author-affiliation analysis cannot be reconstructed.")
+    if not known:
+        print("WARNING: binary SDG_paper alone does not distinguish unclassified papers. Classified counts/rates are blank. Use an explicit status or classified column in the same pickle to recover them.")
+    print("Study-country aggregates and results:",folder)
+    print("Review aggregates before uploading. Keep article-level data private.")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
@@ -324,7 +534,16 @@ def main(argv=None):
     group.add_argument("--sdg-table", type=Path, help="Existing exploded publication–SDG table")
     parser.add_argument("--classification-status", type=Path, help="Coverage CSV: id,status or id,classified")
     parser.add_argument("--metadata-only", action="store_true", help="Export article_countries.csv only")
+    parser.add_argument("--articles-pkl", type=Path, help="Trusted local article_SDG.pkl")
+    parser.add_argument("--study-countries", type=Path, help="Local Study_ctr.csv or trusted .pkl")
+    parser.add_argument("--confirm-zero-is-classified", action="store_true", help="Only when every binary zero is a confirmed successful negative")
     args = parser.parse_args(argv)
+    if args.articles_pkl is not None or args.study_countries is not None:
+        require(args.articles_pkl is not None and args.study_countries is not None, "Both --articles-pkl and --study-countries are required")
+        require(not any([args.metadata,args.labels,args.sdg_table,args.classification_status,args.metadata_only]), "Two-file mode cannot be combined with legacy inputs")
+        prepare_two_files(args.root,args.articles_pkl,args.study_countries,args.confirm_zero_is_classified)
+        return
+    require(not args.confirm_zero_is_classified, "--confirm-zero-is-classified requires two-file mode")
     prepare(args.root, args.metadata, args.labels, args.sdg_table,
             args.classification_status, args.metadata_only)
 

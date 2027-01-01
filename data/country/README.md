@@ -38,6 +38,56 @@ The last three count unique papers with at least one known affiliation country
 among all, classified, and SDG-related publications, respectively. They are
 not sums of whole country counts.
 
+## Two-file workflow: article pickle and study country
+
+If you have the original article DataFrame and study-location table, you do
+not need to prepare aggregate input CSVs manually. Store the two local files
+under the Git-ignored private directory:
+
+- `data/private/article_SDG.pkl`: one record per publication with
+  `id,year,SDG,SDG_paper` (year_clean is also accepted; DOI is ignored).
+  SDG may contain a list, a single goal, or a blank value.
+- `data/private/Study_ctr.csv` (or a trusted .pkl): `id,study_country`.
+  Multiple study locations are semicolon-separated; repeated locations and
+  repeated publication-location pairs are deduplicated.
+
+Only load pickles you created or otherwise trust. Run:
+
+```sh
+python code/processing/1.5_country.py --articles-pkl data/private/article_SDG.pkl --study-countries data/private/Study_ctr.csv
+```
+
+This automatically extracts local article-study-country metadata, and creates
+`annual_sdg_counts.csv`, `country_year_sdg_counts.csv`, `country_coverage.csv`
+and aggregate result tables in `data/private/study_country_aggregates/`.
+The study-country counts use equal weights across distinct recorded study
+locations. They describe study locations, not author affiliations, and absence
+of a recorded study location is a coverage limitation, not evidence that a
+paper studies no country.
+
+If the same article pickle also includes `author_countries`, the processing
+script automatically generates separate affiliation-country aggregates and
+results under `data/private/trend_aggregates/`. No third data file is required.
+Without that column, author-affiliation country counts and coverage are not
+recoverable from Study_ctr. Do not mix the two kinds of country counts.
+
+A binary SDG_paper field does not necessarily distinguish successful negative
+classifications from failed/missing classifications. If classification status is
+available, include `status` or `classified` in the same pickle; alternatively
+SDG_paper may use missing values to explicitly mark unclassified publications.
+If the flag contains only zeros and ones and there is no explicit status, the
+two-file workflow still computes total and positive counts, but leaves
+classified counts and rates blank. The optional --confirm-zero-is-classified
+flag should be used only if every zero is a confirmed successful negative.
+Never use it to force agreement with the manuscript.
+
+All outputs stay local until disclosure review. In this two-file mode, all
+result tables are generated directly without uploading input CSVs or using the
+aggregate-mode analysis notebook. Reviewed study-location results may be
+published separately under study_country, not in the affiliation-country folder.
+The annual aggregate with complete classification coverage can be placed in
+data/trends/ if it matches the intended corpus and sharing is permitted.
+
 ## Generate from your local confidential data
 
 From the repository root, install `pandas numpy pycountry`. Keep your

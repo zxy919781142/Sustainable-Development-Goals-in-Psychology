@@ -17,16 +17,25 @@ This repository contains processing and analysis code for a study of 233,061 APA
 | `results/figures/` | Study figures (pending upload) |
 | `results/tables/` | Study tables (pending upload) |
 
-## Data and results
+## Data availability and input structure
 
-The input publication metadata are not bundled in this repository. Supply a CSV
-with unique, nonempty `id` values and `title` and `abstract` columns.
-The default input location in the LLM notebook is
-`data/articles_meta.csv`; a custom path can be supplied. Records without a
-title or abstract are tracked as missing text, not as SDG-negative.
-Do not commit restricted publication-level metadata, private credentials, or
-model checkpoints containing article text or evidence excerpts. Aggregated
-replication results are not included in this update.
+Due to confidentiality and data-use restrictions, the original publication-level
+dataset cannot be shared publicly. The code and expected input structure are
+provided for researchers with authorised access to comparable data.
+
+The metadata table is indexed by `id`; export the index as a named column in a
+CSV. The complete input schema is:
+
+```csv
+id,DOI,year,author_countries,title,type,abstract,keywords,journal
+```
+
+This is a header only; it contains no publication records. SDG detection uses
+`id`, `title` and `abstract` only. See [data documentation](data/README.md)
+for field descriptions and additional private inputs. Store the metadata as
+`data/articles_meta.csv` or configure a local path. Missing title or abstract
+records are not negative SDG classifications. Aggregated replication datasets
+are pending upload.
 
 ## SDG detection with open-weight LLMs
 
@@ -79,5 +88,48 @@ explicitly marked. Running the same command again resumes successful batches and
 retries failed papers; use a different output directory if input or model settings
 change. Do not run multiple processes targeting the same output directory.
 
-The other R processing scripts have been moved without modification and have
-not been executed or validated in this update.
+## Additional processing scripts
+
+Install R (4.2+) and the required packages locally before running:
+
+```r
+install.packages(c("readr", "stringr", "rvest", "xml2", "httr2", "dplyr"))
+```
+
+Run from the repository root with authorised inputs:
+
+```sh
+Rscript code/processing/1.2_gender.R data/private/author_names.csv data/private/genderize.csv results/processing/gender.csv
+Rscript code/processing/1.3_journals.R data/articles_meta.csv data/apa_journal_categories.csv results/processing/journals.csv
+Rscript code/processing/1.4_citations.R data/articles_meta.csv results/processing/citations 1000
+```
+
+- **Gender inference:** The original article-level implementation used the
+  Genderize lookup, despite loading GenderAPI as well. The revised code
+  preserves that calculation and its treatment of unknown authors. It reads a
+  local author-name table and a local lookup; no author names are sent to any API
+  or exported. It infers name-associated categories, not self-reported gender.
+  The original lookup snapshot is required to reproduce exact results.
+- **Journal mapping:** Use a saved APA journal/subject snapshot for exact
+  replication, or obtain the current public listing when it is missing. Direct
+  matches and alternative titles are checked first. Ambiguous aliases are marked
+  unresolved. Optional LLM fallback requires `JOURNAL_LLM_BASE_URL` (ending
+  in `/v1`), `JOURNAL_LLM_MODEL` and, if required, `JOURNAL_LLM_API_KEY`.
+  Only the journal title and candidate categories are sent to the configured
+  service. Record the original model and settings if reproducing the fallback.
+  The live APA directory may change; a complete saved lookup is preferred.
+- **Citations:** Uses the documented [OpenCitations Index v1 API](https://api.opencitations.net/index/v1/)
+  with an optional `OPEN_CITATIONS_TOKEN` provided via the authorization
+  header. Set `OPEN_CITATIONS_BASE_URL` to an alternative compatible
+  citation endpoint if needed (no embedded credentials). The code deduplicates
+  citing DOIs, resumes saved batches and writes both citation records and DOI
+  retrieval status. It selects explicitly sourced COCI records and marks
+  unprefixed results as source-unverified. Empty responses and request failures
+  are not treated as zero citations. The current service may have different
+  coverage from the original COCI retrieval; use archived results or the
+  original compatible endpoint for numerical replication.
+
+Private input files, article-level processing outputs and model checkpoints are
+excluded from Git tracking. Only upload reviewed, shareable aggregated results.
+The revised R scripts have been statically reviewed but have not been executed
+against the original data or live APIs in this update.

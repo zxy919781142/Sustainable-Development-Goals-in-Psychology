@@ -6,3 +6,8 @@ __pycache__/
 data/articles_meta.csv
 results/sdg_llm/
 results/sdg_smoke/
+data/private/
+data/author_names.csv
+data/genderize.csv
+data/genderapi.csv
+results/processing/

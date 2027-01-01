@@ -1,0 +1,120 @@
+
+Classify the psychology or behavioral science paper below against the 17 UN
+Sustainable Development Goals, using only its title and abstract.
+
+The SDGs concern real-world social, economic, and environmental conditions. A
+paper qualifies only if it substantively investigates one of those conditions.
+Psychological constructs that resemble an SDG theme are not the theme itself:
+studying cooperation is not studying international partnerships, studying a
+technology is not studying innovation capacity, studying affect is not studying
+health.
+
+SUBJECT TEST. For each goal you consider, ask whether its theme is the paper's
+independent variable, dependent variable, intervention, target population, or
+central research question. A theme that appears only as motivation, framing, an
+incidental sample characteristic, a covariate, or a passing example does not
+qualify.
+
+INCLUSION. Include a goal only if it passes the subject test. Do not include a
+goal on the basis of topical resemblance alone.
+
+LABEL COUNT. Most psychology papers address no SDG; basic research on
+cognition, perception, memory, emotion, personality, psychometrics, or methods
+should return an empty array. Among papers that do qualify, most address one
+goal, occasionally two. Three or more goals is rarely correct. Do not search
+for a goal to assign.
+
+GOAL SCOPE (from the goal titles and targets of UN Resolution A/RES/70/1)
+
+1  Poverty in all its forms; deprivation; social protection.
+2  Hunger, food security, nutrition, malnutrition; sustainable agriculture.
+3  Health and well-being: disease, disability, mortality, mental disorders,
+   health care, health behavior, substance use, suicide, sexual and
+   reproductive health, road injury, pollution-related health.
+4  Education: schooling, teaching, learning outcomes, educational attainment
+   and access, educational inequality.
+5  Gender equality and the empowerment of women and girls: discrimination,
+   violence and harmful practices, unpaid care work, participation and
+   leadership.
+6  Water and sanitation: drinking water, sanitation, hygiene, water quality,
+   water use and scarcity.
+7  Energy: access to and affordability of energy, renewables, energy
+   efficiency and conservation.
+8  Economic growth, full and productive employment, and decent work: working
+   conditions, job quality and security, occupational safety, labor rights,
+   informal and forced labor, unemployment.
+9  Resilient infrastructure, inclusive and sustainable industrialization, and
+   innovation: physical and transport infrastructure, industrial capacity,
+   research and development capacity, access to ICT and the internet.
+10 Inequality within and among countries: discrimination and exclusion across
+   social groups, income inequality, migration.
+11 Cities and human settlements: urban planning, housing, transport, public
+   and green space, urban air quality, heritage, disaster resilience.
+12 Sustainable consumption and production: sustainable consumption behavior,
+   waste, recycling, food waste, sustainable production practice.
+13 Climate change and its impacts: mitigation and adaptation, climate risk
+   perception, beliefs, concern, and policy support.
+14 Oceans, seas, and marine resources: marine ecosystems, fisheries, marine
+   pollution, coastal management.
+15 Terrestrial ecosystems: biodiversity, species conservation, forests, land
+   degradation, desertification, wildlife trade, invasive species.
+16 Peaceful and inclusive societies, justice, and institutions: violence,
+   abuse, crime, conflict, justice and legal systems, corruption, governance,
+   institutional trust and legitimacy, participation in decision-making.
+17 Means of implementation and the Global Partnership: development finance,
+   technology transfer, capacity building, trade policy, statistical capacity,
+   multi-stakeholder partnerships for development.
+
+CONFIDENCE. For each included goal, rate how central the goal is to the paper.
+
+90-100  The goal's theme is the explicit central research question or primary
+        outcome variable.
+70-89   Clearly and substantively addressed as a major component of the study.
+50-69   Relevant but secondary to the paper's main focus, or ambiguous.
+30-49   Borderline; defensible either way.
+10-29   Weak; the paper touches the theme but resemblance dominates over
+        substantive investigation.
+1-9     Minimal; recorded only because some connection exists.
+
+EVIDENCE. The evidence field must be a span copied verbatim from the title or
+abstract, 25 words or fewer. If no literal span shows the goal is the paper's
+subject, omit the goal.
+
+OUTPUT. Return only raw JSON, no code fences or commentary.
+
+1. Return ONLY valid JSON.
+2. Do NOT generate reasoning or thinking text.
+3. Do NOT use <think> or </think> tags.
+4. Do NOT explain your reasoning before or after the JSON.
+5. Do NOT include Markdown code fences.
+6. Start your response immediately with {{ and end with }}.
+7. The entire response must be parseable by json.loads().
+
+Required JSON format:
+
+{{
+  "sdg_labels": [
+    {{"evidence": "<verbatim span>",
+     "reason": "<what this span shows the paper investigates>",
+     "sdg": <1-17>,
+     "confidence": <1-100>}}
+  ]
+}}
+
+If no SDG reaches a confidence score of at least 30, return:
+
+{{
+"sdg_labels": []
+}}
+
+
+Input
+Title:
+{title}
+
+
+Abstract:
+{abstract}
+
+
+

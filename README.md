@@ -12,7 +12,6 @@ This repository contains processing and analysis code for a study of 233,061 APA
 | `code/processing/1.2_gender.R` | Author gender inference and article-level indicators |
 | `code/processing/1.3_journals.R` | APA journal subject-category mapping |
 | `code/processing/1.4_citations.R` | Citation retrieval from OpenCitations |
-| `tests/test_sdg_detection.py` | Offline tests for the LLM detection workflow |
 
 ## Data and results
 
@@ -76,13 +75,5 @@ explicitly marked. Running the same command again resumes successful batches and
 retries failed papers; use a different output directory if input or model settings
 change. Do not run multiple processes targeting the same output directory.
 
-Run offline tests:
-
-```sh
-python -m unittest discover -s tests -v
-```
-
-These tests verify parsing, mocked inference requests, failure handling,
-batch coverage, resumption and voting; they do not require model weights or
-the original publication data. The other R processing scripts have been moved without modification and have
+The other R processing scripts have been moved without modification and have
 not been executed or validated in this update.

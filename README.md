@@ -6,8 +6,8 @@ This repository contains processing and analysis code for a study of 233,061 APA
 
 | Path | Purpose |
 | --- | --- |
-| `code/processing/sdg_detection_llm.ipynb` | Notebook for configuring and running the three-model LLM workflow |
-| `code/processing/sdg_detection_llm.py` | Reusable Python implementation (classification, checkpoints, and ensemble) |
+| `code/processing/1.1_sdg_detection_llm.ipynb` | Notebook for configuring and running the three-model LLM workflow |
+| `code/processing/1.1_sdg_detection_llm.py` | Reusable Python implementation (classification, checkpoints, and ensemble) |
 | `code/processing/sdg_prompt_v4.txt` | Original SDG classification prompt |
 | `code/processing/1.2_gender.R` | Author gender inference and article-level indicators |
 | `code/processing/1.3_journals.R` | APA journal subject-category mapping |
@@ -55,8 +55,8 @@ Qwen-specific non-thinking and JSON-output options are enabled by default;
 Start with a small smoke test, then process the full corpus:
 
 ```sh
-python code/processing/sdg_detection_llm.py --input data/articles_meta.csv --output results/sdg_smoke --limit 10 --workers 2
-python code/processing/sdg_detection_llm.py --input data/articles_meta.csv --output results/sdg_llm --batch-size 1000 --workers 20
+python code/processing/1.1_sdg_detection_llm.py --input data/articles_meta.csv --output results/sdg_smoke --limit 10 --workers 2
+python code/processing/1.1_sdg_detection_llm.py --input data/articles_meta.csv --output results/sdg_llm --batch-size 1000 --workers 20
 ```
 
 The original prompt is retained verbatim. Each model receives the title and

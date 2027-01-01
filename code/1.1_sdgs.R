@@ -1,67 +1,59 @@
-require(tidyverse)
-require(text2sdg)
+# SDG detection using text2sdg. Run from the repository root:
+# Rscript code/1.1_sdgs.R data/articles_meta.csv results/sdgs.csv 1000 2
 
+library(readr)
 library(dplyr)
 library(text2sdg)
 library(parallel)
 
+args <- commandArgs(trailingOnly = TRUE)
+input <- if (length(args) >= 1) args[[1]] else "data/articles_meta.csv"
+output <- if (length(args) >= 2) args[[2]] else "results/sdgs.csv"
+batch_size <- if (length(args) >= 3) as.integer(args[[3]]) else 1000L
+workers <- if (length(args) >= 4) as.integer(args[[4]]) else 2L
+stopifnot(!is.na(batch_size), batch_size > 0, !is.na(workers), workers > 0)
 
-
-#setwd("//mpib-berlin.mpg.de/FB-AR/Users/ZhaoXinyi/1_Project/4_apa_SDG/PsychSDG")
-articles = read_csv("/data/articles_meta.csv") 
-
-articles_texts = articles %>% 
-  filter(!is.na(title),!is.na(abstract)) %>% 
+articles <- read_csv(input, col_types = cols(id = col_character(), .default = col_guess()),
+                     show_col_types = FALSE)
+stopifnot(all(c("id", "title", "abstract") %in% names(articles)),
+          !anyNA(articles$id), all(nzchar(trimws(articles$id))),
+          !anyDuplicated(articles$id))
+eligible <- articles %>%
+  filter(!is.na(title), !is.na(abstract),
+         nzchar(trimws(title)), nzchar(trimws(abstract))) %>%
   mutate(text = paste0(title, ". ", abstract))
-articles_texts<-sample_n(articles_texts,1000)
-# setup parqllel -----
 
-set.seed(100)
-ids = split(sample(articles_texts$id), floor(seq(1,100.999, length = nrow(articles_texts))))
+dir.create(dirname(output), recursive = TRUE, showWarnings = FALSE)
+batches <- split(seq_len(nrow(eligible)),
+                 ceiling(seq_len(nrow(eligible)) / batch_size))
 
-run_sdgs <- function(i,articles_texts,ids){
-  
-  print(i)
-  
-  articles_texts_sel = articles_texts %>% filter(id %in% ids[[i]]) 
-  hits = text2sdg::detect_sdg(articles_texts_sel$text)
-  hits = hits %>% mutate(id = articles_texts_sel$id[as.numeric(as.character(document))],
-                         sdg = as.character(sdg))
-  
-  write_csv(hits, paste0("1_data/sdgs_test/sdgs_",i,".csv"))
+run_batch <- function(indices, eligible) {
+  subset <- eligible[indices, , drop = FALSE]
+  hits <- text2sdg::detect_sdg(subset$text)
+  if (nrow(hits) == 0L) {
+    return(tibble::tibble(id = character(), sdg = character()))
   }
+  doc <- as.integer(as.character(hits$document))
+  if (anyNA(doc) || any(doc < 1L | doc > nrow(subset))) {
+    stop("Unexpected text2sdg document index")
+  }
+  hits %>% mutate(id = subset$id[doc], sdg = as.character(sdg))
+}
 
-# run parqllel and gather -----
-# Number of cores to use
-num_cores <- detectCores() - 1  # Use all but one core
+run_all <- function() {
+  if (!length(batches)) return(tibble::tibble(id = character(), sdg = character()))
+  if (workers == 1L) return(bind_rows(lapply(batches, run_batch, eligible = eligible)))
+  cl <- makeCluster(min(workers, length(batches)), type = "PSOCK")
+  on.exit(stopCluster(cl), add = TRUE)
+  clusterEvalQ(cl, library(dplyr))
+  bind_rows(parLapply(cl, batches, run_batch, eligible = eligible))
+}
 
-# Create a PSOCK cluster
-cl <- makeCluster(10, type = "PSOCK")
-
-# Load `dplyr` on each worker
-clusterEvalQ(cl, library(dplyr))
-clusterEvalQ(cl, library(text2sdg))
-clusterEvalQ(cl, library(readr))
-clusterExport(cl, varlist = c("run_sdgs", "articles_texts", "ids"))
-res <- parLapply(cl, 1:length(ids), function(x) run_sdgs(x, articles_texts,ids))
-
-#cl = parallel::makeForkCluster(nnodes = 40)
-#res = parallel::clusterApplyLB(cl, 1:length(ids), run_sdgs)
-parallel::stopCluster(cl)
-
-files = list.files("1_data/sdgs_test/", pattern = "*.csv", full.names = TRUE)
-file_list_data  <- lapply(files, function(file) {
-  data <- read.csv(file, stringsAsFactors = FALSE)  # Read each file
-  data$sdg <- as.character(data$sdg)               # Ensure `sdg` column is character
-  return(data)                                     # Return the processed file
-})
-
-file_list_data <- file_list_data[sapply(file_list_data, function(x) !is.null(x) && nrow(x) > 0)]
-sdgs<-bind_rows(file_list_data)
-
-write_csv(sdgs, "/results/sdgs.csv")
-sdgs<- read_csv("/results/sdgs.csv")
-
-
-
-
+hits <- run_all()
+write_csv(hits, output)
+# Separate article-level coverage: no hit is a negative only if text was eligible.
+coverage <- tibble::tibble(id = articles$id,
+                           status = ifelse(articles$id %in% eligible$id, "ok", "missing_text"),
+                           has_sdg = ifelse(articles$id %in% eligible$id,
+                                            articles$id %in% hits$id, NA))
+write_csv(coverage, sub("(\\.csv)?$", "_coverage.csv", output))

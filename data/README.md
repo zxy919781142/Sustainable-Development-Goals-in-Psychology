@@ -181,3 +181,7 @@ cannot be identified individually; zero SDG status means no recorded SDG.
 
 The new minimal input is still publication-level data. Keep it local unless
 its release is authorized. Review aggregate outputs before disclosure.
+
+### Standardized journal and normalization check
+
+Prefer `journal_processed` (rename to `journal` when exporting, or retain it and the analysis will prefer it). Missing standardized journal mappings remain missing; journal counts refer to mapped journal names represented in the corpus. Export all corpus IDs, including zero and unavailable citation counts. An optional `norm_cit_score` column is independently recalculated and compared in `citation_normalization_audit.csv`; this column is never used as the reference or final score. The workflow also writes SDG-status citation coverage and overall goal/status citation summaries. Comparison of uploaded counts with original API statuses requires the archived retrieval records.

@@ -132,8 +132,15 @@ def category_results(df, tables):
 
 def add_citations(df, path):
     extra = read_csv(path)
+    # Prefer the standardized journal mapping when the original and processed
+    # names are both supplied. Missing mappings must remain missing.
+    if "journal_processed" in extra:
+        extra["journal"] = extra["journal_processed"]
     cols = ["id", "journal", "has_doi", "n_citations", "IF", "IF_5y"]
     require(extra, cols[:4], path.name)
+    if "norm_cit_score" in extra:
+        extra = extra.rename(columns={"norm_cit_score": "norm_cit_score_original"})
+        cols.append("norm_cit_score_original")
     # Impact factors are optional for descriptive analyses, needed if used as model covariates.
     for col in ["IF", "IF_5y"]:
         if col not in extra:
@@ -148,6 +155,9 @@ def add_citations(df, path):
     extra["n_citations"] = numeric(extra.n_citations, "n_citations", integer=True)
     for col in ["IF", "IF_5y"]:
         extra[col] = numeric(extra[col], col)
+    if "norm_cit_score_original" in extra:
+        extra["norm_cit_score_original"] = numeric(
+            extra["norm_cit_score_original"], "norm_cit_score_original")
     if ((~extra.has_doi) & extra.n_citations.notna()).any():
         raise ValueError("Citation count without DOI conflicts with DOI-based retrieval")
     df = df.merge(extra, on="id", how="left", validate="one_to_one")
@@ -186,7 +196,39 @@ def citation_summary(df, keys):
                  mean_normalized_citations=("norm_cit_score", "mean")).reset_index())
 
 
+def normalization_audit(df):
+    observed = df.n_citations.notna()
+    norm = df.norm_cit_score
+    out = {
+        "n_publications": len(df),
+        "n_citation_available": int(observed.sum()),
+        "n_normalized": int(norm.notna().sum()),
+        "n_citation_available_missing_category": int((observed & df.category.isna()).sum()),
+        "n_citation_available_zero_reference_mean": int((observed & df.mean_cit.eq(0)).sum()),
+        "n_citation_available_missing_normalized": int((observed & norm.isna()).sum()),
+    }
+    if "norm_cit_score_original" in df:
+        original = df.norm_cit_score_original
+        both = original.notna() & norm.notna()
+        matched = np.isclose(original[both], norm[both], rtol=1e-8, atol=1e-10)
+        out.update({
+            "n_original_normalized": int(original.notna().sum()),
+            "n_both_normalized": int(both.sum()),
+            "n_matching_normalized": int(matched.sum()),
+            "n_different_normalized": int((~matched).sum()),
+            "n_original_only": int((original.notna() & norm.isna()).sum()),
+            "n_recalculated_only": int((original.isna() & norm.notna()).sum()),
+            "max_absolute_difference": (original[both] - norm[both]).abs().max(),
+        })
+        if out["n_different_normalized"] or out["n_original_only"] or out["n_recalculated_only"]:
+            import warnings
+            warnings.warn("Original and recalculated citation scores differ; inspect citation_normalization_audit.csv.")
+    return pd.DataFrame([out])
+
+
 def full_results(df, tables, figures):
+    write_table(normalization_audit(df), tables / "citation_normalization_audit.csv")
+    write_table(coverage(df, ["SDG_paper"]), tables / "citation_coverage_sdg_status.csv")
     write_table(coverage(df.assign(scope="all"), ["scope"]), tables / "citation_coverage_overall.csv")
     write_table(coverage(df, ["year_clean"]), tables / "citation_coverage_year.csv")
     decade = coverage(df, ["decade"])
@@ -196,7 +238,8 @@ def full_results(df, tables, figures):
     write_table(journal, tables / "category_journal_counts.csv")
     # Count distinct journals overall separately; category totals need not be additive.
     write_table(pd.DataFrame({"n_journals": [df.journal.nunique()],
-                              "n_publications_with_journal": [df.journal.notna().sum()]}),
+                              "n_publications_with_journal": [df.journal.notna().sum()],
+                              "n_publications_without_journal": [df.journal.isna().sum()]}),
                 tables / "journal_coverage.csv")
     # Journal-year denominators for checking SDG 3 on any explicitly chosen fixed journal set.
     known = df[df.journal.notna()].copy()
@@ -204,11 +247,13 @@ def full_results(df, tables, figures):
     jt = (known.groupby(["journal", "year_clean"])
           .agg(n_publications=("id", "size"), n_sdg3=("sdg3", "sum")).reset_index())
     write_table(jt, tables / "journal_year_sdg3_counts.csv")
-    for name, keys in [("citation_sdg_status_year", ["year_clean", "SDG_paper"]),
+    for name, keys in [("citation_sdg_status_overall", ["SDG_paper"]),
+                       ("citation_sdg_status_year", ["year_clean", "SDG_paper"]),
                        ("citation_sdg_status_period", ["period", "SDG_paper"])]:
         write_table(citation_summary(df, keys), tables / (name + ".csv"))
     goals = explode_goals(df)
-    for name, keys in [("citation_sdg_year", ["year_clean", "SDG"]),
+    for name, keys in [("citation_sdg_overall", ["SDG"]),
+                       ("citation_sdg_year", ["year_clean", "SDG"]),
                        ("citation_sdg_period", ["period", "SDG"])]:
         write_table(citation_summary(goals, keys), tables / (name + ".csv"))
     import matplotlib

@@ -19,6 +19,8 @@ This repository contains processing and analysis code for a study of 233,061 APA
 | `code/analysis/1.2_sdg_trends_country.py` | Command-line entry point for the two-file analysis |
 | `code/analysis/1.3_gender_analysis.ipynb` | Gender trends and supplementary gender comparisons |
 | `code/analysis/1.3_gender_analysis.py` | Reusable article-level gender aggregation |
+| `code/analysis/1.4_journal_citation_analysis.py` | Journal counts, citation coverage and normalized citation summaries |
+| `code/analysis/1.4_journal_citation_analysis.ipynb` | Notebook entry point for journal and citation analyses |
 | `data/` | Aggregated replication datasets and documented [validation input schemas](data/validation/README.md) (data pending upload) |
 | `results/figures/` | Study figures (pending upload) |
 | `results/tables/` | Study tables (pending upload) |
@@ -182,3 +184,7 @@ coverage, and data-sharing notes.
 Run `python code/analysis/1.3_gender_analysis.py` or open the associated notebook. It uses `data/article_SDG.pkl` and `data/article_gender.csv` (or `.csv.gz`) (or the existing `results/processing/gender.csv`), and reuses the annual SDG trend results when consistent. No study-country input or separate SDG trend dataset is needed. A combined gender input may contain `no_threshold` and `threshold_070` variants; retaining `category` enables subfield decomposition. See [data documentation](data/README.md) for precise fields. Only aggregate outputs are written to `results/tables/gender/`.
 
 The common CSV reader detects gzip compression by file signature, including compressed files named `.csv`. The annual trend workflow can reuse verified year-level LLM classification totals from the existing `data/validation/yearly_method_counts.csv`; no additional trend input is needed. Publication-level classification status cannot be restored from aggregate counts.
+
+## Journal and citation analysis
+
+Reuse the existing SDG and gender inputs and add `data/article_journal_citation.csv.gz` (or `.csv`) for journal names/IDs, DOI availability and verified citation counts. See [data documentation](data/README.md#journal-and-citation-analysis) for the minimal schema and export instructions. Run `python code/analysis/1.4_journal_citation_analysis.py` or open the associated notebook. `--category-only` runs without the additional file. Outputs are aggregate tables and the coverage figure. Category counts have been checked with the existing corpus; the full citation workflow has been tested with synthetic inputs only.

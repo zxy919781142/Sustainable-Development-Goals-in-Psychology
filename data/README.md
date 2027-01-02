@@ -58,7 +58,7 @@ Place the following files directly in this data directory:
 | File | Required columns |
 | --- | --- |
 | article_SDG.pkl | id, year (or year_clean), SDG, SDG_paper |
-| Study_ctr.csv (or Study_ctr.pkl) | id, study_country |
+| Study_ctr.csv (or Study_ctr.csv.gz / Study_ctr.pkl) | id, study_country |
 
 The article pickle must contain one record per publication, including papers
 without an SDG or a study location. DOI and other metadata are ignored.
@@ -93,7 +93,7 @@ required.
 
 Reuse data/article_SDG.pkl from the trend analysis. No additional annual SDG data, country data, citation data or publication text are needed.
 
-Place one combined local CSV at data/article_gender.csv, containing:
+Place one combined local CSV at data/article_gender.csv or data/article_gender.csv.gz, containing:
 
 ```csv
 id,variant,female_first,female_last,female_percent,n_authors,category
@@ -104,3 +104,5 @@ One row per publication and variant. Use variant=no_threshold for the baseline a
 If the baseline processing output results/processing/gender.csv exists, the analysis reads it automatically when the combined file is absent. A separate data/article_gender_threshold.csv or results/processing/gender_threshold.csv is accepted for the threshold version; the baseline/threshold CSVs need not contain a variant column when separate. The original R script produces baseline indicators only, so a threshold version is needed for Table 5 and SI Figure 8 unless already available. If absent, these results are skipped rather than fabricated. When both variants are in the combined file, no separate threshold input is required.
 
 Run python code/analysis/1.3_gender_analysis.py. It writes aggregate tables directly in results/tables/gender/. The article-level gender inputs are ignored by Git. Review aggregate outputs before disclosure. If SDG classification status is unavailable, the no_recorded_sdg group is not a confirmed negative group. Table 5 uses overlap-aware paper-level uncertainty rather than independent-sample tests, so its p-values may differ from the original SI.
+
+Gzip is detected from the file signature, so a gzip-compressed file named article_gender.csv also works. The trend analysis automatically checks the existing validation yearly_method_counts.csv and uses LLM_ensemble year-level classified counts only if the positive counts and year/goal keys match the article pickle. These counts do not identify which publications were classified, so country-specific denominators and confirmed non-SDG gender comparisons still require publication-level status. Historical and regional study locations are retained under documented LOC_ codes rather than arbitrarily assigned to contemporary states. Unknown locations are excluded from country coverage.

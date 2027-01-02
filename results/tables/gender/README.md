@@ -20,3 +20,5 @@ If classification status is unavailable, no_recorded_sdg includes possible
 unclassified articles; this group is not a confirmed non-SDG sample.
 Goal-specific rows may include the same paper in multiple goals.
 Only complete gender-classification records are included in means.
+
+For Table 6, observed and expected rates are compared over the same subset with a nonmissing subfield, and the full gender-matched observed rate/count are reported separately. An underflowed p-value is displayed as <1e-300, rather than zero.

@@ -223,7 +223,8 @@ def threshold_comparison(z0,z1):
         rows.append({"measure":col,"n_no_threshold":n,"n_threshold_070":m,
                      "n_overlap":int((x.notna()&y.notna()).sum()),
                      "no_threshold":av,"threshold_070":bv,"difference_pp":100*diff,
-                     "overlap_aware_se":se,"z_approx":stat,"p_approx":p})
+                     "overlap_aware_se":se,"z_approx":stat,"p_approx":p if p != 0 else np.nan,
+                     "p_value_display":"<1e-300" if p == 0 else (f"{p:.4g}" if np.isfinite(p) else "")})
     return pd.DataFrame(rows)
 
 
@@ -246,6 +247,13 @@ def decomposition(z,positive):
     out["residual_subfield_pp"]=100*(out.observed-out.expected_subfield)
     out["residual_subfield_decade_pp"]=100*(out.observed-out.expected_subfield_decade)
     out["n_reference_gender_matched_with_category"]=len(d)
+    # Retain the original observed full gender-matched sample separately.
+    all_goals=positive.merge(z.loc[z.gender_matched,["id","female_percent"]],on="id",validate="many_to_one")
+    observed_all=all_goals.groupby("SDG",as_index=False).agg(
+        n_publications_all_gender_matched=("id","size"),observed_all=("female_percent","mean"))
+    observed_all["observed_all_pct"]=100*observed_all.pop("observed_all")
+    out=out.merge(observed_all,on="SDG",how="outer",validate="one_to_one")
+    out["n_reference_gender_matched"]=int(z.gender_matched.sum())
     return out.drop(columns=["observed","expected_subfield","expected_subfield_decade"])
 
 
@@ -260,7 +268,7 @@ def run(root,article_path,gender_path,threshold_path=None):
     base,pos,year,annual,known=article_data(root,article_path,processing)
     g=read_gender(gender_path,"no_threshold",processing)
     if threshold_path is None and not g.variant.eq("threshold_070").any():
-        choices=[root/"data/article_gender_threshold.csv",root/"results/processing/gender_threshold.csv"]
+        choices=[root/"data/article_gender_threshold.csv",root/"data/article_gender_threshold.csv.gz",root/"results/processing/gender_threshold.csv"]
         threshold_path=next((x for x in choices if x.is_file()),None)
     if threshold_path is not None:
         other=read_gender(threshold_path,"threshold_070",processing)
@@ -310,7 +318,7 @@ def main(argv=None):
     root=args.root
     gender=args.gender
     if gender is None:
-        choices=[root/"data/article_gender.csv",root/"results/processing/gender.csv"]
+        choices=[root/"data/article_gender.csv",root/"data/article_gender.csv.gz",root/"results/processing/gender.csv"]
         gender=next((x for x in choices if x.is_file()),None)
         require(gender is not None,"Missing article_gender.csv or results/processing/gender.csv")
     run(root,args.articles_pkl or root/"data/article_SDG.pkl",gender,args.threshold)

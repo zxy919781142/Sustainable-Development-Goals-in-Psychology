@@ -10,3 +10,5 @@ The analysis generates four annual/period/global aggregate tables:
 
 Classified denominators are blank where not recoverable. All rates are
 proportions except year-on-year change columns (percentages).
+
+When the article pickle lacks classification status, the script can recover verified annual classified counts from the LLM_ensemble rows of data/validation/yearly_method_counts.csv. It verifies all year/goal positives first, without assigning classification status to individual papers.

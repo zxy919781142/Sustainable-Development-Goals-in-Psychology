@@ -23,6 +23,17 @@ ALIASES = {
     "republic of congo": "COG", "republic of the congo": "COG",
     "democratic republic of congo": "COD", "democratic republic of the congo": "COD",
     "us virgin islands": "VIR", "u.s. virgin islands": "VIR",
+    "brunei": "BRN", "côte d’ivoire": "CIV", "st. helena": "SHN",
+    "palestinian territories": "PSE",
+    # Preserve historical states and subnational study locations separately.
+    "german democratic republic": "LOC_GERMAN_DEMOCRATIC_REPUBLIC",
+    "yugoslavia": "LOC_YUGOSLAVIA", "czechoslovakia": "LOC_CZECHOSLOVAKIA",
+    "netherlands antilles": "LOC_NETHERLANDS_ANTILLES",
+    "saxony": "LOC_SAXONY", "parma": "LOC_PARMA", "brunswick": "LOC_BRUNSWICK",
+    "hamburg": "LOC_HAMBURG", "hanover": "LOC_HANOVER", "oldenburg": "LOC_OLDENBURG",
+    "bavaria": "LOC_BAVARIA", "prussia": "LOC_PRUSSIA", "sardinia": "LOC_SARDINIA",
+    "tibet": "LOC_TIBET", "nassau": "LOC_NASSAU", "somaliland": "LOC_SOMALILAND",
+    "baden": "LOC_BADEN", "zanzibar": "LOC_ZANZIBAR",
 }
 ANNUAL = ["year", "SDG", "n_publications", "n_classified", "n_any", "n_sdg"]
 COUNTRY = ["year", "country", "SDG", "n_publications", "n_classified", "n_any",
@@ -78,7 +89,7 @@ def write(df, folder, name):
 def validate_country(c, v, annual):
     numeric(c, ["year", "SDG", "n_publications", "n_classified", "n_any", "n_sdg"])
     numeric(c, ["w_publications", "w_classified", "w_any", "w_sdg"], integers=False)
-    require(c.country.str.fullmatch(r"[A-Z]{3}").fillna(False).all(), "Use ISO3 country codes")
+    require(c.country.str.fullmatch(r"(?:[A-Z]{3}|LOC_[A-Z_]+)").fillna(False).all(), "Use ISO3 or documented LOC_ historical/regional codes")
     require(c.year.isin(YEARS).all(), "Country year outside study period")
     check_counts(c, ["year", "country"], COUNTRY[3:7])
     check_counts(c, ["year", "country"], COUNTRY[7:])
@@ -232,10 +243,12 @@ def load_local_table(path):
     path = Path(path)
     if path.suffix.lower() in {".pkl", ".pickle"}:
         frame = pd.read_pickle(path)
-    elif path.suffix.lower() == ".csv":
-        frame = pd.read_csv(path, dtype={"id":"string"})
+    elif path.suffix.lower() == ".csv" or path.name.lower().endswith(".csv.gz"):
+        with path.open("rb") as stream:
+            gzip_magic = stream.read(2) == b"\x1f\x8b"
+        frame = pd.read_csv(path, dtype={"id":"string"}, compression="gzip" if gzip_magic else None)
     else:
-        raise ValueError("Expected .pkl, .pickle or .csv")
+        raise ValueError("Expected .pkl, .pickle, .csv or .csv.gz")
     require(isinstance(frame, pd.DataFrame), "Input must be a pandas DataFrame")
     if "id" not in frame.columns and frame.index.name == "id":
         frame = frame.reset_index()
@@ -346,6 +359,38 @@ def ratio(num, den):
     return num / den.replace(0, np.nan)
 
 
+def reuse_annual_classification_coverage(a, v, root):
+    """Use only the existing LLM-ensemble aggregate if all positive counts match."""
+    path=root/"data/validation/yearly_method_counts.csv"
+    if not path.is_file():
+        return False
+    prior=pd.read_csv(path)
+    required={"method","year","SDG","n_sdg","n_any","n_classified"}
+    if not required<=set(prior):
+        print("Existing classifier summary lacks required fields; classified totals remain blank.")
+        return False
+    prior=prior.loc[prior.method.eq("LLM_ensemble"),["year","SDG","n_sdg","n_any","n_classified"]]
+    if prior.duplicated(["year","SDG"]).any() or len(prior)!=len(a):
+        print("Existing LLM summary has different year/goal keys; classified totals remain blank.")
+        return False
+    compare=a[["year","SDG","n_sdg","n_any","n_publications"]].merge(
+        prior,on=["year","SDG"],how="outer",suffixes=("_current","_prior"),validate="one_to_one")
+    if not (compare.n_sdg_current.eq(compare.n_sdg_prior).all()
+            and compare.n_any_current.eq(compare.n_any_prior).all()
+            and compare.n_classified.notna().all()
+            and compare.n_classified.between(compare.n_any_current,compare.n_publications).all()
+            and (compare.n_classified%1==0).all()
+            and compare.groupby("year").n_classified.nunique().eq(1).all()):
+        print("Existing LLM summary disagrees with article counts; classified totals remain blank.")
+        return False
+    by_year=compare.drop_duplicates("year").set_index("year").n_classified
+    a["n_classified"]=a.year.map(by_year).astype(int)
+    v["n_classified"]=v.year.map(by_year).astype(int)
+    print("Reused verified year-level classification coverage from data/validation/yearly_method_counts.csv.")
+    return True
+
+
+
 def result_tables(a, c, v, coverage_known, root):
     trends = root/"results/tables/sdg_trends"
     country = root/"results/tables/study_country"
@@ -356,6 +401,7 @@ def result_tables(a, c, v, coverage_known, root):
                         (v,["n_classified","n_classified_country"])]:
             for col in cols:
                 f[col] = np.nan
+        reuse_annual_classification_coverage(a,v,root)
 
     y = a.drop(columns=["SDG","n_sdg"]).drop_duplicates("year").sort_values("year").copy()
     y["n_unclassified"] = y.n_publications-y.n_classified
@@ -429,7 +475,7 @@ def prepare_two_files(root, articles_path, study_path, confirm_zero=False, looku
     annual,counts,coverage=aggregate_counts(locations,labels,lookup)
     result_tables(annual,counts,coverage,known,root)
     if not known:
-        print("Classification coverage unavailable from binary SDG_paper; classified counts/rates are blank.")
+        print("Publication-level classification status unavailable: country-specific classified counts/rates remain blank; annual totals were reused if verified.")
     print("Aggregate outputs: results/tables/sdg_trends and results/tables/study_country")
 
 
@@ -443,9 +489,9 @@ def main(argv=None):
     articles=args.articles_pkl or args.root/"data/article_SDG.pkl"
     study=args.study_countries
     if study is None:
-        options=[args.root/"data/Study_ctr.csv",args.root/"data/Study_ctr.pkl"]
+        options=[args.root/"data/Study_ctr.csv",args.root/"data/Study_ctr.csv.gz",args.root/"data/Study_ctr.pkl"]
         found=[p for p in options if p.is_file()]
-        require(len(found)==1,"Provide exactly one of data/Study_ctr.csv or data/Study_ctr.pkl (or specify --study-countries)")
+        require(len(found)==1,"Provide exactly one of data/Study_ctr.csv, data/Study_ctr.csv.gz or data/Study_ctr.pkl (or specify --study-countries)")
         study=found[0]
     prepare_two_files(args.root,articles,study,args.confirm_zero_is_classified)
 

@@ -18,3 +18,6 @@ data/Study_ctr.pkl
 # Local article-level gender indicators
 data/article_gender.csv
 data/article_gender_threshold.csv
+data/article_gender.csv.gz
+data/article_gender_threshold.csv.gz
+data/Study_ctr.csv.gz

@@ -106,3 +106,78 @@ If the baseline processing output results/processing/gender.csv exists, the anal
 Run python code/analysis/1.3_gender_analysis.py. It writes aggregate tables directly in results/tables/gender/. The article-level gender inputs are ignored by Git. Review aggregate outputs before disclosure. If SDG classification status is unavailable, the no_recorded_sdg group is not a confirmed negative group. Table 5 uses overlap-aware paper-level uncertainty rather than independent-sample tests, so its p-values may differ from the original SI.
 
 Gzip is detected from the file signature, so a gzip-compressed file named article_gender.csv also works. The trend analysis automatically checks the existing validation yearly_method_counts.csv and uses LLM_ensemble year-level classified counts only if the positive counts and year/goal keys match the article pickle. These counts do not identify which publications were classified, so country-specific denominators and confirmed non-SDG gender comparisons still require publication-level status. Historical and regional study locations are retained under documented LOC_ codes rather than arbitrarily assigned to contemporary states. Unknown locations are excluded from country coverage.
+
+## Journal and citation analysis
+
+Reuse `data/article_SDG.pkl` and `data/article_gender.csv` (or its gzip
+equivalent) from the trend and gender workflows. Use the existing
+`no_threshold` gender variant and its final journal subject category.
+No separate SDG trend, author name, title, abstract, country or SDG-method file
+is required for this notebook.
+
+One additional input is needed for full journal/citation analysis:
+`data/article_journal_citation.csv.gz` (or `data/article_journal_citation.csv`).
+
+```csv
+id,journal,has_doi,n_citations,IF,IF_5y
+```
+
+- Exactly one row per corpus publication, with the same IDs as the SDG pickle.
+- `journal`: consistently standardized journal title or stable journal identifier.
+  Missing journal is allowed. Use one stable identifier across historical aliases
+  where the original study treats them as the same journal.
+- `has_doi`: true/false (or 1/0), not the DOI itself.
+- `n_citations`: nonnegative integer for verified citation counts, including
+  explicit zero-citation records; blank if retrieval failed, is unavailable or
+  cannot be verified. Do not equate absence from the API with zero.
+- `IF`, `IF_5y`: optional archived impact factors; include them if these are
+  needed as covariates in subsequent regressions. Use the original snapshots,
+  not current journal metrics.
+
+If the final article-level citation table already has corrected counts and
+standardized journal names, export the minimal input locally (example using the
+original notebook variable; verify the counts first):
+
+```python
+source = article_citation_1_new.copy()
+source["has_doi"] = (
+    source["DOI"].astype("string").str.strip().str.lower()
+    .fillna("").map(lambda x: x not in {"", "nan", "none", "null", "na"})
+)
+cols = ["id", "journal", "has_doi", "n_citations"]
+cols += [c for c in ["IF", "IF_5y"] if c in source.columns]
+assert source["id"].notna().all() and source["id"].is_unique
+source[cols].to_csv("data/article_journal_citation.csv.gz",
+                    compression="gzip", index=False)
+```
+
+When preparing citation counts from the raw archived records, count distinct
+citing publication identifiers per cited DOI; an explicitly verified
+zero-citation record is zero. Positive-status rows without usable citing
+identifiers need verification, not a fallback to raw row counts. Normalize DOI
+case and prefixes before matching. Check conflicting statuses and missing
+records. The coverage counts must be recalculated from unique corpus IDs after
+joining; unique DOI counts and publication counts are not interchangeable.
+
+Run `python code/analysis/1.4_journal_citation_analysis.py --category-only`
+for the category publication counts from existing inputs, or
+`python code/analysis/1.4_journal_citation_analysis.py` for the complete
+workflow. Alternatively open the associated notebook. Requires pandas, numpy,
+and matplotlib. Results are saved under
+`results/tables/journal_citation/` and `results/figures/journal_citation/`.
+The full workflow generates coverage overall/by year/by decade, journal and
+category counts, journal-year SDG 3 counts, raw and normalized citation
+summaries by year/period and SDG status/individual goal, and the DOI availability
+figure. Journal-year SDG 3 counts support a fixed-journal sensitivity analysis
+once the original journal set is specified; they do not choose that set.
+The script also returns two in-memory frames (one row per publication and
+one row per assigned publication–goal) for subsequent models, without writing
+article-level outputs. It does not fit regressions or reproduce legacy
+text2sdg feature/keyword tables. Normalization uses all publications with
+available counts within the same year/category, including known zeros, before
+any gender filtering. All-zero reference groups and missing categories have
+undefined normalized scores. Unclassified papers in the existing SDG pickle
+cannot be identified individually; zero SDG status means no recorded SDG.
+
+The new minimal input is still publication-level data. Keep it local unless
+its release is authorized. Review aggregate outputs before disclosure.

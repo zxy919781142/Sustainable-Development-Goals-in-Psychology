@@ -88,3 +88,19 @@ Otherwise the analysis leaves classified counts and rates blank, while
 reporting total and SDG-positive counts. Use --confirm-zero-is-classified
 only when every zero is a confirmed successful negative. No third file is
 required.
+
+## Gender analysis input
+
+Reuse data/article_SDG.pkl from the trend analysis. No additional annual SDG data, country data, citation data or publication text are needed.
+
+Place one combined local CSV at data/article_gender.csv, containing:
+
+```csv
+id,variant,female_first,female_last,female_percent,n_authors,category
+```
+
+One row per publication and variant. Use variant=no_threshold for the baseline and variant=threshold_070 for the >=0.70 sensitivity analysis. female_first and female_last are Boolean or 0/1; female_percent is a fraction between zero and one; n_authors is the author count. Preserve missing values. category is optional for trends, but required for subfield decomposition (SI Table 6) unless it is in article_SDG.pkl. year or year_clean is accepted for crosschecking but is not required. No names are needed. Both variants should use the same underlying gender-inference source.
+
+If the baseline processing output results/processing/gender.csv exists, the analysis reads it automatically when the combined file is absent. A separate data/article_gender_threshold.csv or results/processing/gender_threshold.csv is accepted for the threshold version; the baseline/threshold CSVs need not contain a variant column when separate. The original R script produces baseline indicators only, so a threshold version is needed for Table 5 and SI Figure 8 unless already available. If absent, these results are skipped rather than fabricated. When both variants are in the combined file, no separate threshold input is required.
+
+Run python code/analysis/1.3_gender_analysis.py. It writes aggregate tables directly in results/tables/gender/. The article-level gender inputs are ignored by Git. Review aggregate outputs before disclosure. If SDG classification status is unavailable, the no_recorded_sdg group is not a confirmed negative group. Table 5 uses overlap-aware paper-level uncertainty rather than independent-sample tests, so its p-values may differ from the original SI.

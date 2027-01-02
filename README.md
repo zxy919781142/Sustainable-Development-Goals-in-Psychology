@@ -17,6 +17,8 @@ This repository contains processing and analysis code for a study of 233,061 APA
 | `code/analysis/1.1_sdg_detection_quality_check.ipynb` | Human/automated SDG validation, weighted agreement, reliability, and classifier trend comparison |
 | `code/analysis/1.2_sdg_trends_country.ipynb` | Annual SDG trends and study-country analysis |
 | `code/analysis/1.2_sdg_trends_country.py` | Command-line entry point for the two-file analysis |
+| `code/analysis/1.3_gender_analysis.ipynb` | Gender trends and supplementary gender comparisons |
+| `code/analysis/1.3_gender_analysis.py` | Reusable article-level gender aggregation |
 | `data/` | Aggregated replication datasets and documented [validation input schemas](data/validation/README.md) (data pending upload) |
 | `results/figures/` | Study figures (pending upload) |
 | `results/tables/` | Study tables (pending upload) |
@@ -174,3 +176,7 @@ and results/tables/study_country/. No intermediate files or aggregate inputs
 are needed under data/. Study locations are not author affiliation countries.
 See [data documentation](data/README.md) for exact schema, classification
 coverage, and data-sharing notes.
+
+## Gender analysis
+
+Run `python code/analysis/1.3_gender_analysis.py` or open the associated notebook. It uses `data/article_SDG.pkl` and `data/article_gender.csv` (or the existing `results/processing/gender.csv`), and reuses the annual SDG trend results when consistent. No study-country input or separate SDG trend dataset is needed. A combined gender input may contain `no_threshold` and `threshold_070` variants; retaining `category` enables subfield decomposition. See [data documentation](data/README.md) for precise fields. Only aggregate outputs are written to `results/tables/gender/`.

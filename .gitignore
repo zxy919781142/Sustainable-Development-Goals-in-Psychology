@@ -15,3 +15,6 @@ results/processing/
 data/article_SDG.pkl
 data/Study_ctr.csv
 data/Study_ctr.pkl
+# Local article-level gender indicators
+data/article_gender.csv
+data/article_gender_threshold.csv
